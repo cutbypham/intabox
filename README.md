@@ -28,4 +28,7 @@ pnpm run build
 ```bash
 pnpm test -- --run
 pnpm run lint
+pnpm run pack
 ```
+
+`pnpm run pack` builds and packages `dist/intabox-<version>.zip` ready for the Chrome Web Store.

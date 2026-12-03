@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "build:watch": "vite build --watch --mode development",
+    "pack": "node scripts/pack.mjs",
     "test": "vitest",
     "lint": "eslint src vite.config.ts",
     "lint:fix": "eslint src vite.config.ts --fix",
