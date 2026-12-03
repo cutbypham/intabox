@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: RequiredSettingMap = {
   restoreRemoval: 'default',
   duplicates: 'allow',
   pinned: 'true',
+  collapseLongGroups: 'true',
 };
 
 export function getSettingOrDefault<K extends keyof RequiredSettingMap>(

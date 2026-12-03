@@ -99,6 +99,7 @@ async function initOptions(): Promise<void> {
   if (!contentArea) return;
 
   const settings = await callCore('getSettings');
+  settings.collapseLongGroups ??= 'true';
 
   contentArea.style.paddingTop = '0px';
   contentArea.style.paddingLeft = '0px';
@@ -131,7 +132,7 @@ async function initOptions(): Promise<void> {
         { settingValue: 'allow', title: 'Allow pinned tabs to be sent to Intabox' },
       ],
       settings,
-      "Note:  A tab becomes 'pinned' when you right click on the tab and click 'Pin tab'. Some people like to make sites such as Facebook or Gmail pinned so they can easily locate them. Intabox will remember whether a tab was pinned when you restore it.",
+      "Note: A tab becomes 'pinned' when you right click on the tab and click 'Pin tab'. Intabox remembers whether a tab was pinned when you restore it.",
     ),
     createOptionGroup(
       'startupLaunch',
@@ -176,6 +177,19 @@ async function initOptions(): Promise<void> {
           description:
             'If Intabox already contains the URL of a tab, it will not be added again. This only applies when you click the Intabox icon or use the right click menu to send multiple tabs to Intabox. If you use the right click Intabox menu to send only a specific tab to Intabox, then the duplicate will be allowed for that specific tab.',
         },
+      ],
+      settings,
+    ),
+    createOptionGroup(
+      'collapseLongGroups',
+      'Long tab groups:',
+      [
+        {
+          settingValue: 'true',
+          title: 'Collapse groups with more than 10 tabs by default',
+          description: 'Use the Show tabs button on a group to expand it.',
+        },
+        { settingValue: 'false', title: 'Keep all groups expanded' },
       ],
       settings,
     ),
