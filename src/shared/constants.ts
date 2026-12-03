@@ -8,12 +8,16 @@ export const APP_NAME = 'Intabox';
 export const INTABOX_REPO_URL = 'https://github.com/cutbypham/intabox';
 export const CHROME_NEW_TAB = 'chrome://newtab/';
 
+export const LONG_GROUP_COLLAPSE_THRESHOLD = 8;
+export const COLLAPSED_PREVIEW_COUNT = 5;
+
 export const DEFAULT_SETTINGS: RequiredSettingMap = {
   restoreWindow: 'newWindow',
   pinnedTabs: 'ignore',
   startupLaunch: 'displayIntabox',
   restoreRemoval: 'default',
   duplicates: 'allow',
+  collapseLongGroups: 'collapse',
   pinned: 'true',
 };
 

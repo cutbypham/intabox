@@ -1,4 +1,4 @@
-import { EXTENSION_VERSION } from '@/shared/constants.ts';
+import { EXTENSION_VERSION, getSettingOrDefault } from '@/shared/constants.ts';
 import { createPageHeader, createTopLeftLogo } from '@/shared/dom.ts';
 import { callCore } from '@/shared/rpc.ts';
 import type { RequiredSettingMap, Settings } from '@/shared/types.ts';
@@ -22,7 +22,7 @@ function createRadioRow<K extends keyof RequiredSettingMap>(settingKey: K, group
   input.id = inputId;
   input.type = 'radio';
   input.name = groupName;
-  if (currentSettings[settingKey] === choice.settingValue) input.checked = true;
+  if (getSettingOrDefault(currentSettings, settingKey) === choice.settingValue) input.checked = true;
   input.addEventListener('click', () => { void callCore('setSetting', settingKey, choice.settingValue); });
 
   const label = document.createElement('label');
@@ -101,6 +101,10 @@ async function initOptions(): Promise<void> {
     createOptionGroup('duplicates', 'Duplicates:', [
       { settingValue: 'allow', title: 'Allow duplicates' },
       { settingValue: 'reject', title: 'Silently reject duplicates', description: 'If Intabox already contains the URL of a tab, it will not be added again.' },
+    ], settings),
+    createOptionGroup('collapseLongGroups', 'Long tab groups (more than 8 tabs):', [
+      { settingValue: 'collapse', title: 'Collapse by default', description: 'Show the first 5 tabs with a "Show all" button to reveal the rest.' },
+      { settingValue: 'expand', title: 'Show all tabs' },
     ], settings),
   );
 

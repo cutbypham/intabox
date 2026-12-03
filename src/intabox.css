@@ -220,6 +220,30 @@ input[type='text'] {
   transition: background-color 0.08s ease;
 }
 
+.tab.is-collapsed-hidden {
+  display: none !important;
+}
+
+.group-show-all-row {
+  padding: 4px 0 2px 42px;
+}
+
+.group-show-all-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--link-color);
+  cursor: pointer;
+}
+
+.group-show-all-btn:hover {
+  text-decoration: underline;
+  opacity: 0.85;
+}
+
 .tab.is-selected {
   background-color: var(--selection-bg);
 }
@@ -472,6 +496,75 @@ body.is-dragging-group .group-reorder-drop-zone {
 
 .selection-bar-btn.is-primary:hover {
   opacity: 0.88;
+}
+
+.undo-toast {
+  position: fixed;
+  top: 20px;
+  left: 170px;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: var(--accent-bg);
+  color: var(--accent-fg);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.undo-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.undo-toast-message {
+  white-space: nowrap;
+}
+
+.undo-toast-btn {
+  appearance: none;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  background: transparent;
+  color: var(--accent-fg);
+  padding: 3px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.undo-toast-btn:hover {
+  background-color: rgba(128, 128, 128, 0.22);
+}
+
+.undo-toast-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--accent-fg);
+  opacity: 0.7;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.undo-toast-close:hover {
+  opacity: 1;
+  background-color: rgba(128, 128, 128, 0.22);
 }
 
 .spinner {

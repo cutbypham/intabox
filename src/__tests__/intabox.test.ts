@@ -6,6 +6,11 @@ import {
   scheduleContextMenuRefresh,
 } from '@/background/contextMenus.ts';
 import { storage } from '@/background/storage.ts';
+import {
+  COLLAPSED_PREVIEW_COUNT,
+  DEFAULT_SETTINGS,
+  LONG_GROUP_COLLAPSE_THRESHOLD,
+} from '@/shared/constants.ts';
 import { getFaviconUrl, isNewTabUrl, isRestrictedUrl, normalizeUrl } from '@/shared/url.ts';
 import { mockLocalStorage } from '../../test-utils/vitest.setup.ts';
 
@@ -318,5 +323,73 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     expect(chrome.storage.local.set).not.toHaveBeenCalled();
     state = await coreApi.getState();
     expect(state.tabGroups.map(g => g.id)).toEqual([g1.id, g3.id, g2.id]);
+  });
+
+  test('collapseLongGroups setting defaults to collapse (>8 tabs, 5 preview) and can be toggled', async () => {
+    expect(LONG_GROUP_COLLAPSE_THRESHOLD).toBe(8);
+    expect(COLLAPSED_PREVIEW_COUNT).toBe(5);
+    expect(DEFAULT_SETTINGS.collapseLongGroups).toBe('collapse');
+
+    expect(await coreApi.getSetting('collapseLongGroups')).toBe('collapse');
+
+    await coreApi.setSetting('collapseLongGroups', 'expand');
+    expect(await coreApi.getSetting('collapseLongGroups')).toBe('expand');
+
+    storage.resetCache();
+    expect(await coreApi.getSetting('collapseLongGroups')).toBe('expand');
+  });
+
+  test('undo restores deleted single tab, deleted last-tab group, and deleted selected tabs in LIFO order', async () => {
+    await coreApi.importUrls('https://a.com | A\nhttps://b.com | B\nhttps://c.com | C\n\nhttps://d.com | D');
+    let state = await coreApi.getState();
+    const g1 = state.tabGroups[0];
+    const g2 = state.tabGroups[1];
+    await coreApi.updateTabGroup(g2.id, { label: 'Second Group' });
+
+    // 1. Delete middle tab (B) from g1
+    const tabBId = g1.tabsMeta[1].id;
+    await coreApi.deleteTab(g1.id, tabBId);
+    state = await coreApi.getState();
+    expect(state.tabGroups[0].tabsMeta.map(t => t.url)).toEqual(['https://a.com', 'https://c.com']);
+
+    // 2. Delete the only tab (D) in g2 -> removes g2
+    await coreApi.deleteTab(g2.id, g2.tabsMeta[0].id);
+    state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(1);
+
+    // 3. Batch delete A and C from g1
+    await coreApi.deleteSelectedTabs([
+      { tabGroupId: g1.id, tabIds: state.tabGroups[0].tabsMeta.map(t => t.id) },
+    ]);
+    state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(0);
+
+    // Undo #3 -> restores A and C
+    const undo3 = await coreApi.undo();
+    expect(undo3).toEqual({ undone: true, description: '2 tabs deleted' });
+    state = await coreApi.getState();
+    expect(state.tabGroups[0].tabsMeta.map(t => t.url)).toEqual(['https://a.com', 'https://c.com']);
+
+    // Undo #2 -> restores g2 with its label and tab D
+    const undo2 = await coreApi.undo();
+    expect(undo2).toEqual({ undone: true, description: 'Tab deleted' });
+    state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(2);
+    expect(state.tabGroups[1].label).toBe('Second Group');
+    expect(state.tabGroups[1].tabsMeta.map(t => t.url)).toEqual(['https://d.com']);
+
+    // Undo #1 -> restores B at its original middle index
+    const undo1 = await coreApi.undo();
+    expect(undo1).toEqual({ undone: true, description: 'Tab deleted' });
+    state = await coreApi.getState();
+    expect(state.tabGroups[0].tabsMeta.map(t => t.url)).toEqual([
+      'https://a.com',
+      'https://b.com',
+      'https://c.com',
+    ]);
+
+    // Nothing left to undo
+    const undoEmpty = await coreApi.undo();
+    expect(undoEmpty).toEqual({ undone: false });
   });
 });

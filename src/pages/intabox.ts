@@ -1,4 +1,9 @@
-import { APP_NAME, INTABOX_REPO_URL } from '@/shared/constants.ts';
+import {
+  APP_NAME,
+  COLLAPSED_PREVIEW_COUNT,
+  INTABOX_REPO_URL,
+  LONG_GROUP_COLLAPSE_THRESHOLD,
+} from '@/shared/constants.ts';
 import {
   DragController,
   type DragPayload,
@@ -14,12 +19,20 @@ import {
   measureTextWidth,
 } from '@/shared/dom.ts';
 import { callCore, onStateChange } from '@/shared/rpc.ts';
-import type { StateMutation, TabGroup, TabGroupType, TabMeta, TabSelectionGroup } from '@/shared/types.ts';
+import type {
+  CollapseLongGroupsSetting,
+  StateMutation,
+  TabGroup,
+  TabGroupType,
+  TabMeta,
+  TabSelectionGroup,
+} from '@/shared/types.ts';
 import { getFaviconUrl, normalizeUrl, sanitizeTitle, toRestorableUrl, trimWhitespace } from '@/shared/url.ts';
 
 const dragController = new DragController();
 let cachedUsePlaceholder = false;
 let cachedRestoreRemoval: 'default' | 'keep' = 'default';
+let cachedCollapseLongGroups: CollapseLongGroupsSetting = 'collapse';
 
 function formatGroupTabCount(count: number): string {
   return count === 1 ? '1 tab' : `${count} tabs`;
@@ -465,6 +478,7 @@ interface GroupViewCallbacks {
   onMergeSelectionHere: (targetGroupId: string) => Promise<void>;
   canReorderGroup: (draggedGroupId: string, targetGroupId: string, position: 'before' | 'after') => boolean;
   onReorderGroup: (draggedGroupId: string, targetGroupId: string, position: 'before' | 'after') => Promise<void>;
+  onDeleted: (message: string) => void;
 }
 
 class TabItemView {
@@ -513,7 +527,9 @@ class TabItemView {
     deleteBtn.onmousedown = event => {
       event.stopPropagation();
       row.remove();
-      void callCore('deleteTab', groupView.groupId, this.tabId);
+      void callCore('deleteTab', groupView.groupId, this.tabId).then(() => {
+        callbacks.onDeleted('Tab deleted');
+      });
     };
 
     // Selection checkbox
@@ -678,6 +694,7 @@ class TabGroupView {
   locked: boolean;
   private label: string;
   private lastHasExternalSelection = false;
+  private expanded = false;
 
   private readonly starIcon: HTMLSpanElement;
   private readonly lockIcon: HTMLSpanElement;
@@ -686,6 +703,8 @@ class TabGroupView {
   private readonly titleEditor: InlineEditableTitle;
   private readonly countEl: HTMLDivElement;
   private readonly tabListEl: HTMLDivElement;
+  private readonly showAllRow: HTMLDivElement;
+  private readonly showAllBtn: HTMLButtonElement;
   private readonly deleteAllBtn: ActionTextButton;
   private readonly renameBtn: ActionTextButton;
   private readonly lockBtn: ActionTextButton;
@@ -817,13 +836,10 @@ class TabGroupView {
       enabled: !this.locked,
       className: 'deleteAllButton',
       onClick: () => {
-        const confirmText =
-          this.tabs.size >= 2
-            ? 'Are you sure you want to delete these tabs?'
-            : 'Are you sure you want to delete this tab?';
-        if (confirm(confirmText)) {
-          void callCore('deleteTabGroup', this.groupId);
-        }
+        const count = this.tabs.size;
+        void callCore('deleteTabGroup', this.groupId).then(() => {
+          callbacks.onDeleted(count === 1 ? 'Tab deleted' : `${count} tabs deleted`);
+        });
       },
       onDisabledClick: () => {
         alert('To delete this tab group, you must unlock it first');
@@ -960,6 +976,20 @@ class TabGroupView {
     this.tabListEl.style.paddingRight = '4px';
     this.tabListEl.style.paddingTop = '12px';
 
+    this.showAllRow = document.createElement('div');
+    this.showAllRow.className = 'group-show-all-row';
+    this.showAllRow.style.display = 'none';
+
+    this.showAllBtn = document.createElement('button');
+    this.showAllBtn.type = 'button';
+    this.showAllBtn.className = 'group-show-all-btn';
+    this.showAllBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      this.expanded = !this.expanded;
+      this.updateCollapseState();
+    });
+    this.showAllRow.appendChild(this.showAllBtn);
+
     const trailingDropZone = document.createElement('div');
     trailingDropZone.style.height = '19px';
     trailingDropZone.style.paddingLeft = '4px';
@@ -975,7 +1005,7 @@ class TabGroupView {
       },
     });
 
-    groupDiv.append(beforeReorderZone, header, this.tabListEl, trailingDropZone, afterReorderZone);
+    groupDiv.append(beforeReorderZone, header, this.tabListEl, this.showAllRow, trailingDropZone, afterReorderZone);
 
     const fragment = document.createDocumentFragment();
     for (const tabMeta of group.tabsMeta) {
@@ -1047,6 +1077,7 @@ class TabGroupView {
     const view = this.tabs.get(tabId);
     if (!view) return;
     insertAtIndex(view.rowEl, this.tabListEl, newIndex);
+    this.updateCollapseState();
   }
 
   setLabel(nextLabel: string | undefined): void {
@@ -1089,6 +1120,31 @@ class TabGroupView {
 
   refreshCount(): void {
     this.countEl.textContent = formatGroupTabCount(this.tabs.size);
+    this.updateCollapseState();
+  }
+
+  private updateCollapseState(): void {
+    if (this.tabs.size <= LONG_GROUP_COLLAPSE_THRESHOLD) {
+      this.expanded = false;
+    }
+    const isCollapsible =
+      cachedCollapseLongGroups === 'collapse' && this.tabs.size > LONG_GROUP_COLLAPSE_THRESHOLD;
+    const isCollapsed = isCollapsible && !this.expanded;
+
+    this.div.classList.toggle('is-collapsed', isCollapsed);
+
+    const rows = Array.from(this.tabListEl.children);
+    for (let i = 0; i < rows.length; i++) {
+      rows[i].classList.toggle('is-collapsed-hidden', isCollapsed && i >= COLLAPSED_PREVIEW_COUNT);
+    }
+
+    if (isCollapsible) {
+      this.showAllRow.style.display = 'block';
+      const hiddenCount = this.tabs.size - COLLAPSED_PREVIEW_COUNT;
+      this.showAllBtn.textContent = isCollapsed ? `Show all (${hiddenCount} more)` : 'Show less';
+    } else {
+      this.showAllRow.style.display = 'none';
+    }
   }
 }
 
@@ -1101,6 +1157,10 @@ class IntaboxPageApp {
   private emptyMsgEl!: HTMLDivElement;
   private selectionBarEl!: HTMLDivElement;
   private selectionCountEl!: HTMLSpanElement;
+  private undoToastEl!: HTMLDivElement;
+  private undoToastMessageEl!: HTMLSpanElement;
+  private undoToastTimer: number | null = null;
+  private undoInFlight = false;
   private draggingElements: HTMLElement[] = [];
 
   async start(): Promise<void> {
@@ -1124,18 +1184,21 @@ class IntaboxPageApp {
     });
 
     try {
-      const [state, restoreRemoval, fileAllowed] = await Promise.all([
+      const [state, restoreRemoval, collapseLongGroups, fileAllowed] = await Promise.all([
         callCore('getState'),
         callCore('getSetting', 'restoreRemoval'),
+        callCore('getSetting', 'collapseLongGroups'),
         chrome.extension?.isAllowedFileSchemeAccess?.().catch(() => false) ?? Promise.resolve(false),
       ]);
 
       cachedRestoreRemoval = restoreRemoval === 'keep' ? 'keep' : 'default';
+      cachedCollapseLongGroups = collapseLongGroups === 'expand' ? 'expand' : 'collapse';
       cachedUsePlaceholder = !fileAllowed;
 
       this.renderSidebar();
       this.renderGroups(state.tabGroups);
       this.renderSelectionBar();
+      this.renderUndoToast();
 
       this.selection.onChange(() => this.syncAllSelections());
 
@@ -1155,17 +1218,26 @@ class IntaboxPageApp {
 
   private handleKeyDown(event: KeyboardEvent): void {
     const activeEl = document.activeElement;
-    if (
+    const isTextEditable =
       activeEl instanceof HTMLElement &&
-      (activeEl.tagName === 'INPUT' ||
+      ((activeEl.tagName === 'INPUT' &&
+        !['checkbox', 'button', 'submit'].includes((activeEl as HTMLInputElement).type)) ||
         activeEl.tagName === 'TEXTAREA' ||
         activeEl.tagName === 'SELECT' ||
-        activeEl.isContentEditable)
-    ) {
+        activeEl.isContentEditable);
+    if (isTextEditable) {
       return;
     }
 
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'z'
+    ) {
+      event.preventDefault();
+      void this.performUndo();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
       this.selection.replaceAll(this.getOrderedVisibleTabIds());
     } else if (event.key === 'Escape' && this.selection.size() > 0) {
@@ -1191,11 +1263,7 @@ class IntaboxPageApp {
   }
 
   private getOrderedVisibleTabIds(): string[] {
-    const ids: string[] = [];
-    for (const group of this.getOrderedGroupViews()) {
-      ids.push(...group.getOrderedTabIds());
-    }
-    return ids;
+    return this.getVisibleTabRows().map(row => row.tabId);
   }
 
   private getVisibleTabRows(): Array<{ tabId: string; rowEl: HTMLElement }> {
@@ -1203,7 +1271,7 @@ class IntaboxPageApp {
     for (const group of this.getOrderedGroupViews()) {
       for (const tabId of group.getOrderedTabIds()) {
         const view = group.tabs.get(tabId);
-        if (view) {
+        if (view && !view.rowEl.classList.contains('is-collapsed-hidden')) {
           rows.push({ tabId, rowEl: view.rowEl });
         }
       }
@@ -1279,6 +1347,71 @@ class IntaboxPageApp {
     this.selectionBarEl = bar;
   }
 
+  private renderUndoToast(): void {
+    const toast = document.createElement('div');
+    toast.className = 'undo-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+
+    const msg = document.createElement('span');
+    msg.className = 'undo-toast-message';
+
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'undo-toast-btn';
+    undoBtn.textContent = 'Undo';
+    undoBtn.title = 'Undo (Ctrl+Z)';
+    undoBtn.onclick = () => {
+      void this.performUndo();
+    };
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'undo-toast-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss');
+    closeBtn.appendChild(createSvgIcon('close', 13));
+    closeBtn.onclick = () => {
+      this.hideUndoToast();
+    };
+
+    toast.append(msg, undoBtn, closeBtn);
+    document.body.appendChild(toast);
+    this.undoToastEl = toast;
+    this.undoToastMessageEl = msg;
+  }
+
+  private showUndoToast(message: string): void {
+    if (this.undoToastTimer !== null) {
+      window.clearTimeout(this.undoToastTimer);
+    }
+    this.undoToastMessageEl.textContent = message;
+    this.undoToastEl.classList.add('is-visible');
+    this.undoToastTimer = window.setTimeout(() => {
+      this.hideUndoToast();
+    }, 6000);
+  }
+
+  private hideUndoToast(): void {
+    if (this.undoToastTimer !== null) {
+      window.clearTimeout(this.undoToastTimer);
+      this.undoToastTimer = null;
+    }
+    this.undoToastEl?.classList.remove('is-visible');
+  }
+
+  private async performUndo(): Promise<void> {
+    if (this.undoInFlight) return;
+    this.undoInFlight = true;
+    try {
+      const result = await callCore('undo');
+      if (result.undone) {
+        this.hideUndoToast();
+      }
+    } finally {
+      this.undoInFlight = false;
+    }
+  }
+
   private async restoreSelected(windowMode: 'currentWindow' | 'newWindow'): Promise<void> {
     const payload = this.buildSelectionPayload();
     if (payload.length === 0) return;
@@ -1326,6 +1459,11 @@ class IntaboxPageApp {
     const result = await callCore('deleteSelectedTabs', payload);
     if (result.skippedLockedCount > 0) {
       alert('To delete this tab group, you must unlock it first');
+    }
+    if (result.deletedCount > 0) {
+      this.showUndoToast(
+        result.deletedCount === 1 ? 'Tab deleted' : `${result.deletedCount} tabs deleted`,
+      );
     }
     this.selection.clear();
   }
@@ -1412,6 +1550,7 @@ class IntaboxPageApp {
         this.canReorderGroup(draggedGroupId, targetGroupId, position),
       onReorderGroup: (draggedGroupId, targetGroupId, position) =>
         this.handleReorderGroup(draggedGroupId, targetGroupId, position),
+      onDeleted: message => this.showUndoToast(message),
     });
   }
 

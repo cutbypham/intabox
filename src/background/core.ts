@@ -12,6 +12,7 @@ import type {
   TabGroupUpdatePatch,
   TabMeta,
   TabSelectionGroup,
+  UndoResult,
 } from '@/shared/types.ts';
 import {
   compareTabGroups,
@@ -37,6 +38,37 @@ import {
   isFileSchemeAllowed,
   setTrackedIntaboxTabId,
 } from './tabs.ts';
+
+const UNDO_STACK_SESSION_KEY = 'undoStack';
+const MAX_UNDO_HISTORY = 20;
+
+interface DeletedTabEntry {
+  tabGroupId: string;
+  groupSnapshot: TabGroup;
+  groupIndex: number;
+  removedTabs: Array<{ tabMeta: TabMeta; index: number }>;
+}
+
+interface UndoDeleteAction {
+  kind: 'delete';
+  description: string;
+  entries: DeletedTabEntry[];
+}
+
+async function getUndoStack(): Promise<UndoDeleteAction[]> {
+  const stored = await getSessionValue<UndoDeleteAction[]>(UNDO_STACK_SESSION_KEY);
+  return Array.isArray(stored) ? [...stored] : [];
+}
+
+async function saveUndoStack(stack: UndoDeleteAction[]): Promise<void> {
+  await setSessionValue(UNDO_STACK_SESSION_KEY, stack.slice(-MAX_UNDO_HISTORY));
+}
+
+async function pushUndoDeleteAction(action: UndoDeleteAction): Promise<void> {
+  const stack = await getUndoStack();
+  stack.push(action);
+  await saveUndoStack(stack);
+}
 
 let onContextMenuNeededCallback: (() => void) | null = null;
 
@@ -643,9 +675,27 @@ export const coreApi: CoreApi = {
       if (groupIndex === -1) return null;
 
       const group = state.tabGroups[groupIndex];
-      hadLabel = Boolean(group.label);
+      const tabIndex = group.tabsMeta.findIndex(t => t.id === tabId);
+      if (tabIndex === -1) return null;
 
-      if (group.tabsMeta.length === 1 && group.tabsMeta[0].id === tabId) {
+      hadLabel = Boolean(group.label);
+      const removedTab = structuredClone(group.tabsMeta[tabIndex]);
+      const groupSnapshot: TabGroup = { ...group, tabsMeta: [] };
+
+      await pushUndoDeleteAction({
+        kind: 'delete',
+        description: 'Tab deleted',
+        entries: [
+          {
+            tabGroupId,
+            groupSnapshot,
+            groupIndex,
+            removedTabs: [{ tabMeta: removedTab, index: tabIndex }],
+          },
+        ],
+      });
+
+      if (group.tabsMeta.length === 1) {
         state.tabGroups.splice(groupIndex, 1);
         await storage.saveState(state);
         return {
@@ -654,7 +704,7 @@ export const coreApi: CoreApi = {
         } satisfies StateMutation;
       }
 
-      group.tabsMeta = group.tabsMeta.filter(t => t.id !== tabId);
+      group.tabsMeta.splice(tabIndex, 1);
       await storage.saveState(state);
       return {
         type: 'deleteTabs',
@@ -693,7 +743,26 @@ export const coreApi: CoreApi = {
       const state = await storage.getState();
       const idx = state.tabGroups.findIndex(g => g.id === tabGroupId);
       if (idx === -1) return false;
-      hadLabel = Boolean(state.tabGroups[idx].label);
+      const group = state.tabGroups[idx];
+      hadLabel = Boolean(group.label);
+      const count = group.tabsMeta.length;
+      if (count > 0) {
+        await pushUndoDeleteAction({
+          kind: 'delete',
+          description: count === 1 ? 'Tab deleted' : `${count} tabs deleted`,
+          entries: [
+            {
+              tabGroupId,
+              groupSnapshot: { ...group, tabsMeta: [] },
+              groupIndex: idx,
+              removedTabs: group.tabsMeta.map((tabMeta, index) => ({
+                tabMeta: structuredClone(tabMeta),
+                index,
+              })),
+            },
+          ],
+        });
+      }
       state.tabGroups.splice(idx, 1);
       await storage.saveState(state);
       return true;
@@ -715,8 +784,10 @@ export const coreApi: CoreApi = {
 
     const syncedGroups = await storage.stateMutex.run(async () => {
       const state = await storage.getState();
+      const undoEntries: DeletedTabEntry[] = [];
 
-      for (const group of state.tabGroups) {
+      for (let groupIndex = 0; groupIndex < state.tabGroups.length; groupIndex++) {
+        const group = state.tabGroups[groupIndex];
         const selectedIds = selectionMap.get(group.id);
         if (!selectedIds || selectedIds.size === 0) continue;
 
@@ -725,10 +796,27 @@ export const coreApi: CoreApi = {
           continue;
         }
 
-        const beforeLen = group.tabsMeta.length;
-        group.tabsMeta = group.tabsMeta.filter(t => !selectedIds.has(t.id));
-        const removedHere = beforeLen - group.tabsMeta.length;
-        deletedCount += removedHere;
+        const removedTabs: Array<{ tabMeta: TabMeta; index: number }> = [];
+        const remainingTabs: TabMeta[] = [];
+        group.tabsMeta.forEach((tab, index) => {
+          if (selectedIds.has(tab.id)) {
+            removedTabs.push({ tabMeta: structuredClone(tab), index });
+          } else {
+            remainingTabs.push(tab);
+          }
+        });
+
+        if (removedTabs.length === 0) continue;
+
+        undoEntries.push({
+          tabGroupId: group.id,
+          groupSnapshot: { ...group, tabsMeta: [] },
+          groupIndex,
+          removedTabs,
+        });
+
+        group.tabsMeta = remainingTabs;
+        deletedCount += removedTabs.length;
 
         if (group.tabsMeta.length === 0 && group.label) {
           removedNamedGroup = true;
@@ -736,6 +824,12 @@ export const coreApi: CoreApi = {
       }
 
       if (deletedCount === 0) return null;
+
+      await pushUndoDeleteAction({
+        kind: 'delete',
+        description: deletedCount === 1 ? 'Tab deleted' : `${deletedCount} tabs deleted`,
+        entries: undoEntries,
+      });
 
       await storage.saveState(state);
       return state.tabGroups;
@@ -749,6 +843,61 @@ export const coreApi: CoreApi = {
     }
 
     return { deletedCount, skippedLockedCount };
+  },
+
+  async undo(): Promise<UndoResult> {
+    let restoredNamedGroup = false;
+    const result = await storage.stateMutex.run(async () => {
+      const stack = await getUndoStack();
+      const action = stack.pop();
+      if (!action) {
+        return null;
+      }
+
+      const state = await storage.getState();
+      for (const entry of action.entries) {
+        const existingGroup = state.tabGroups.find(g => g.id === entry.tabGroupId);
+        if (existingGroup) {
+          const existingIds = new Set(existingGroup.tabsMeta.map(t => t.id));
+          const sortedTabs = [...entry.removedTabs].sort((a, b) => a.index - b.index);
+          for (const { tabMeta, index } of sortedTabs) {
+            if (existingIds.has(tabMeta.id)) continue;
+            const insertAt = Math.max(0, Math.min(index, existingGroup.tabsMeta.length));
+            existingGroup.tabsMeta.splice(insertAt, 0, structuredClone(tabMeta));
+            existingIds.add(tabMeta.id);
+          }
+        } else {
+          const restoredGroup: TabGroup = {
+            ...structuredClone(entry.groupSnapshot),
+            tabsMeta: [...entry.removedTabs]
+              .sort((a, b) => a.index - b.index)
+              .map(r => structuredClone(r.tabMeta)),
+          };
+          const insertGroupAt = Math.max(0, Math.min(entry.groupIndex, state.tabGroups.length));
+          state.tabGroups.splice(insertGroupAt, 0, restoredGroup);
+          if (restoredGroup.label) {
+            restoredNamedGroup = true;
+          }
+        }
+      }
+
+      await saveUndoStack(stack);
+      await storage.saveState(state);
+      return {
+        description: action.description,
+        tabGroups: state.tabGroups,
+      };
+    });
+
+    if (!result) {
+      return { undone: false };
+    }
+
+    await broadcastMutation({ type: 'syncState', tabGroups: result.tabGroups });
+    if (restoredNamedGroup) {
+      notifyContextMenus();
+    }
+    return { undone: true, description: result.description };
   },
 
   async restoreSelectedTabs(selection: TabSelectionGroup[], options: RestoreSelectedOptions) {

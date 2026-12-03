@@ -29,6 +29,7 @@ export type PinnedTabsSetting = 'ignore' | 'allow';
 export type StartupLaunchSetting = 'displayIntabox' | 'none';
 export type RestoreRemovalSetting = 'default' | 'keep';
 export type DuplicatesSetting = 'allow' | 'reject';
+export type CollapseLongGroupsSetting = 'collapse' | 'expand';
 
 export interface Settings {
   restoreWindow?: RestoreWindowSetting;
@@ -36,6 +37,7 @@ export interface Settings {
   startupLaunch?: StartupLaunchSetting;
   restoreRemoval?: RestoreRemovalSetting;
   duplicates?: DuplicatesSetting;
+  collapseLongGroups?: CollapseLongGroupsSetting;
   pinned?: 'true' | 'false';
   excludedDomains?: string[];
   intaboxTabState?: {
@@ -54,6 +56,7 @@ export type RequiredSettingMap = {
   startupLaunch: StartupLaunchSetting;
   restoreRemoval: RestoreRemovalSetting;
   duplicates: DuplicatesSetting;
+  collapseLongGroups: CollapseLongGroupsSetting;
   pinned: 'true' | 'false';
 };
 
@@ -98,6 +101,11 @@ export interface TabGroupUpdatePatch {
   groupType?: TabGroupType;
 }
 
+export interface UndoResult {
+  undone: boolean;
+  description?: string;
+}
+
 export interface CoreApi {
   corePing(): Promise<{ pong: string; buildId?: string }>;
   getState(): Promise<ExtensionState>;
@@ -118,6 +126,7 @@ export interface CoreApi {
   restoreTabGroup(tabGroupId: string, options: RestoreGroupOptions): Promise<void>;
   deleteTabGroup(tabGroupId: string): Promise<void>;
   deleteSelectedTabs(selection: TabSelectionGroup[]): Promise<{ deletedCount: number; skippedLockedCount: number }>;
+  undo(): Promise<UndoResult>;
   restoreSelectedTabs(selection: TabSelectionGroup[], options: RestoreSelectedOptions): Promise<void>;
   groupSelectedTabs(selection: TabSelectionGroup[]): Promise<string | null>;
   mergeTabsIntoGroup(selection: TabSelectionGroup[], targetGroupId: string, targetTabId?: string): Promise<{ movedCount: number; skippedLockedCount: number }>;
