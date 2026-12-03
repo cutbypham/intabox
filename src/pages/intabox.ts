@@ -1675,7 +1675,7 @@ class IntaboxPageApp {
       void callCore('openTab', INTABOX_REPO_URL, false, true);
     });
 
-    settingsDiv.append(bringAll, importExport, aboutLink, optionsLink);
+    settingsDiv.append(bringAll, aboutLink, importExport, optionsLink);
   }
 
   private createGroupView(group: TabGroup): TabGroupView {
