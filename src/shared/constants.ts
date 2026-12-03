@@ -15,7 +15,6 @@ export const DEFAULT_SETTINGS: RequiredSettingMap = {
   restoreRemoval: 'default',
   duplicates: 'allow',
   pinned: 'true',
-  collapseLongGroups: 'true',
 };
 
 export function getSettingOrDefault<K extends keyof RequiredSettingMap>(
@@ -38,27 +37,11 @@ export const NEW_TAB_URL_PREFIXES = [
 ] as const;
 
 const RESTRICTED_BROWSER_SUBPAGES = [
-  'newtab',
-  'new-tab-page',
-  'print',
-  'network-error',
-  'badcastcrash',
-  'inducebrowsercrashforrealz',
-  'crash',
-  'crashdump',
-  'kill',
-  'hang',
-  'shorthang',
-  'gpuclean',
-  'gpucrash',
-  'gpuhang',
-  'memory-exhaust',
-  'memory-pressure-critical',
-  'memory-pressure-moderate',
-  'ppapiflashcrash',
-  'ppapiflashhang',
-  'quit',
-  'restart',
+  'newtab', 'new-tab-page', 'print', 'network-error', 'badcastcrash',
+  'inducebrowsercrashforrealz', 'crash', 'crashdump', 'kill', 'hang',
+  'shorthang', 'gpuclean', 'gpucrash', 'gpuhang', 'memory-exhaust',
+  'memory-pressure-critical', 'memory-pressure-moderate', 'ppapiflashcrash',
+  'ppapiflashhang', 'quit', 'restart',
 ] as const;
 
 export const RESTRICTED_URL_PREFIXES = [

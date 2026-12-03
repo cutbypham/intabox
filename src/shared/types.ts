@@ -29,7 +29,6 @@ export type PinnedTabsSetting = 'ignore' | 'allow';
 export type StartupLaunchSetting = 'displayIntabox' | 'none';
 export type RestoreRemovalSetting = 'default' | 'keep';
 export type DuplicatesSetting = 'allow' | 'reject';
-export type CollapseLongGroupsSetting = 'true' | 'false';
 
 export interface Settings {
   restoreWindow?: RestoreWindowSetting;
@@ -37,7 +36,6 @@ export interface Settings {
   startupLaunch?: StartupLaunchSetting;
   restoreRemoval?: RestoreRemovalSetting;
   duplicates?: DuplicatesSetting;
-  collapseLongGroups?: CollapseLongGroupsSetting;
   pinned?: 'true' | 'false';
   excludedDomains?: string[];
   intaboxTabState?: {
@@ -56,64 +54,19 @@ export type RequiredSettingMap = {
   startupLaunch: StartupLaunchSetting;
   restoreRemoval: RestoreRemovalSetting;
   duplicates: DuplicatesSetting;
-  collapseLongGroups: CollapseLongGroupsSetting;
   pinned: 'true' | 'false';
 };
 
 export type StateMutation =
-  | {
-      type: 'createTabGroups';
-      tabGroups: TabGroup[];
-      startIndex: number;
-    }
-  | {
-      type: 'createTabs';
-      tabGroupId: string;
-      newTabsMeta: TabMeta[];
-    }
-  | {
-      type: 'deleteTabs';
-      tabGroupId: string;
-      tabMetaIds: string[];
-    }
-  | {
-      type: 'deleteTabGroup';
-      tabGroupId: string;
-    }
-  | {
-      type: 'updateTabGroup';
-      tabGroupId: string;
-      label?: string;
-      hasLabel?: boolean;
-      starred?: boolean;
-      starredDate?: number;
-      locked?: boolean;
-      groupType?: TabGroupType;
-      newIndex?: number;
-    }
-  | {
-      type: 'reorderTabGroup';
-      tabGroupId: string;
-      newIndex: number;
-    }
-  | {
-      type: 'reorderTab';
-      tabGroupId: string;
-      tabMetaId: string;
-      newIndex: number;
-    }
-  | {
-      type: 'moveTabBetweenTabGroups';
-      tabMetaId: string;
-      sourceTabGroupId: string;
-      targetTabGroupId: string;
-      targetTabGroupTabIndex: number;
-      deletedSourceTabGroupId?: string;
-    }
-  | {
-      type: 'syncState';
-      tabGroups: TabGroup[];
-    };
+  | { type: 'createTabGroups'; tabGroups: TabGroup[]; startIndex: number }
+  | { type: 'createTabs'; tabGroupId: string; newTabsMeta: TabMeta[] }
+  | { type: 'deleteTabs'; tabGroupId: string; tabMetaIds: string[] }
+  | { type: 'deleteTabGroup'; tabGroupId: string }
+  | { type: 'updateTabGroup'; tabGroupId: string; label?: string; hasLabel?: boolean; starred?: boolean; starredDate?: number; locked?: boolean; groupType?: TabGroupType; newIndex?: number }
+  | { type: 'reorderTabGroup'; tabGroupId: string; newIndex: number }
+  | { type: 'reorderTab'; tabGroupId: string; tabMetaId: string; newIndex: number }
+  | { type: 'moveTabBetweenTabGroups'; tabMetaId: string; sourceTabGroupId: string; targetTabGroupId: string; targetTabGroupTabIndex: number; deletedSourceTabGroupId?: string }
+  | { type: 'syncState'; tabGroups: TabGroup[] };
 
 export interface TabSelectionGroup {
   tabGroupId: string;
@@ -167,20 +120,11 @@ export interface CoreApi {
   deleteSelectedTabs(selection: TabSelectionGroup[]): Promise<{ deletedCount: number; skippedLockedCount: number }>;
   restoreSelectedTabs(selection: TabSelectionGroup[], options: RestoreSelectedOptions): Promise<void>;
   groupSelectedTabs(selection: TabSelectionGroup[]): Promise<string | null>;
-  mergeTabsIntoGroup(
-    selection: TabSelectionGroup[],
-    targetGroupId: string,
-    targetTabId?: string,
-  ): Promise<{ movedCount: number; skippedLockedCount: number }>;
+  mergeTabsIntoGroup(selection: TabSelectionGroup[], targetGroupId: string, targetTabId?: string): Promise<{ movedCount: number; skippedLockedCount: number }>;
   updateTabGroup(tabGroupId: string, patch: TabGroupUpdatePatch): Promise<void>;
   reorderTabGroup(tabGroupId: string, targetGroupId: string, position: 'before' | 'after'): Promise<void>;
   reorderTab(tabGroupId: string, tabId: string, targetTabId?: string): Promise<void>;
-  moveTabBetweenGroups(
-    sourceGroupId: string,
-    targetGroupId: string,
-    tabId: string,
-    targetTabId?: string,
-  ): Promise<void>;
+  moveTabBetweenGroups(sourceGroupId: string, targetGroupId: string, tabId: string, targetTabId?: string): Promise<void>;
   importUrls(rawText: string): Promise<void>;
   openTab(url: string, pinned?: boolean, active?: boolean): Promise<void>;
   openExtensionPage(page: string): Promise<void>;
