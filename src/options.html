@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Intabox options</title>
+    <link rel="icon" type="image/svg+xml" href="images/intabox-favicon.svg" />
+    <link rel="alternate icon" type="image/png" sizes="32x32" href="images/intabox-icon32.png" />
+    <link href="./intabox.css" rel="stylesheet" type="text/css" />
+    <style>
+      input[type='radio'] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border: 1.5px solid var(--border-color);
+        border-radius: 50%;
+        background-color: transparent;
+        display: inline-grid;
+        place-content: center;
+        vertical-align: middle;
+        margin: 0 6px 0 0;
+        cursor: pointer;
+      }
+
+      input[type='radio']:hover {
+        border-color: var(--border-strong);
+      }
+
+      input[type='radio']:checked {
+        border-color: var(--border-strong);
+      }
+
+      input[type='radio']:checked::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background-color: var(--accent-bg);
+      }
+    </style>
+    <script type="module" src="./pages/options.ts"></script>
+  </head>
+  <body>
+    <div style="padding: 50px 50px 10px 50px" id="contentAreaDiv"></div>
+    <div style="padding-left: 36px; padding-top: 10px; padding-bottom: 10px">
+      <div style="font-size: 10px; color: var(--text-color-weak)" id="versionLabel">Intabox</div>
+    </div>
+  </body>
+</html>

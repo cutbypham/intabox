@@ -1,0 +1,286 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { coreApi } from '@/background/core.ts';
+import {
+  rebuildContextMenus,
+  refreshContextMenuStates,
+  scheduleContextMenuRefresh,
+} from '@/background/contextMenus.ts';
+import { storage } from '@/background/storage.ts';
+import { getFaviconUrl, isNewTabUrl, isRestrictedUrl, normalizeUrl } from '@/shared/url.ts';
+import { mockLocalStorage } from '../../test-utils/vitest.setup.ts';
+
+describe('Intabox MV3 Speed-Optimized Core', () => {
+  beforeEach(() => {
+    storage.resetCache();
+  });
+
+  test('loads stored JSON state & settings strings cleanly and caches in memory', async () => {
+    mockLocalStorage.state = JSON.stringify({
+      tabGroups: [
+        {
+          id: 'grp-1',
+          createDate: 1700000000000,
+          tabsMeta: [{ id: 'tab-1', url: 'https://example.com', title: 'Example' }],
+        },
+      ],
+    });
+    mockLocalStorage.settings = JSON.stringify({ duplicates: 'reject', pinned: 'false' });
+
+    const state1 = await coreApi.getState();
+    const state2 = await coreApi.getState();
+    const settings = await coreApi.getSettings();
+
+    expect(state1.tabGroups).toHaveLength(1);
+    expect(state1.tabGroups[0].tabsMeta[0].url).toBe('https://example.com');
+    expect(state2.tabGroups).toBe(state1.tabGroups);
+    expect(settings.duplicates).toBe('reject');
+    // Hydrated once in a single batched chrome.storage.local.get call
+    expect(chrome.storage.local.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('batch import of 50 groups (1,000 URLs) performs exactly one storage write', async () => {
+    await storage.ensureHydrated();
+    vi.mocked(chrome.storage.local.set).mockClear();
+
+    const blocks: string[] = [];
+    for (let g = 0; g < 50; g++) {
+      const lines: string[] = [];
+      for (let t = 0; t < 20; t++) {
+        lines.push(`https://example.com/group/${g}/tab/${t} | Tab ${g}-${t}`);
+      }
+      blocks.push(lines.join('\n'));
+    }
+
+    await coreApi.importUrls(blocks.join('\n\n'));
+
+    const state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(50);
+    expect(state.tabGroups[0].tabsMeta).toHaveLength(20);
+    expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects duplicate URLs in O(1), honors excludedDomains, and closes tabs in batch', async () => {
+    await coreApi.setSetting('duplicates', 'reject');
+    await coreApi.setSetting('excludedDomains', ['excluded.local']);
+    await coreApi.importUrls('https://already-saved.com/ | Saved');
+
+    const tabsQueryMock = chrome.tabs.query as unknown as ReturnType<typeof vi.fn>;
+    tabsQueryMock.mockResolvedValue([
+      { id: 10, windowId: 1, index: 0, url: 'https://already-saved.com/', title: 'Dup', active: true, groupId: -1 },
+      { id: 11, windowId: 1, index: 1, url: 'https://excluded.local/page', title: 'Excluded', active: false, groupId: -1 },
+      { id: 12, windowId: 1, index: 2, url: 'https://fresh-one.dev/', title: 'Fresh 1', active: false, groupId: -1 },
+      { id: 13, windowId: 1, index: 3, url: 'https://fresh-two.dev/', title: 'Fresh 2', active: false, groupId: -1 },
+    ]);
+
+    await coreApi.sendAllTabsInCurrentWindow(undefined, 1);
+
+    const state = await coreApi.getState();
+    const savedUrls = state.tabGroups.flatMap(g => g.tabsMeta.map(t => t.url));
+    expect(savedUrls).toEqual(['https://fresh-one.dev/', 'https://fresh-two.dev/', 'https://already-saved.com/']);
+
+    // Closed in a single batch remove call (excluded tab 11 stays open, 10/12/13 closed)
+    expect(chrome.tabs.remove).toHaveBeenCalledTimes(1);
+    expect(chrome.tabs.remove).toHaveBeenCalledWith([10, 12, 13]);
+  });
+
+  test('supports starring/sorting, reordering tabs, and moving tabs across groups', async () => {
+    await coreApi.importUrls('https://a.com | A\nhttps://b.com | B\n\nhttps://c.com | C');
+    let state = await coreApi.getState();
+    const firstGroupId = state.tabGroups[0].id;
+    const secondGroupId = state.tabGroups[1].id;
+
+    // Star second group -> moves to top
+    await coreApi.updateTabGroup(secondGroupId, { starred: true, starredDate: Date.now() });
+    state = await coreApi.getState();
+    expect(state.tabGroups[0].id).toBe(secondGroupId);
+
+    // Reorder A after B inside firstGroupId
+    const groupA = state.tabGroups.find(g => g.id === firstGroupId)!;
+    const tabAId = groupA.tabsMeta[0].id;
+    await coreApi.reorderTab(firstGroupId, tabAId, undefined);
+    state = await coreApi.getState();
+    expect(state.tabGroups.find(g => g.id === firstGroupId)!.tabsMeta.map(t => t.url)).toEqual([
+      'https://b.com',
+      'https://a.com',
+    ]);
+
+    // Move B from firstGroupId into secondGroupId
+    const tabBId = state.tabGroups.find(g => g.id === firstGroupId)!.tabsMeta[0].id;
+    await coreApi.moveTabBetweenGroups(firstGroupId, secondGroupId, tabBId, undefined);
+    state = await coreApi.getState();
+    expect(state.tabGroups.find(g => g.id === secondGroupId)!.tabsMeta.map(t => t.url)).toEqual([
+      'https://c.com',
+      'https://b.com',
+    ]);
+  });
+
+  test('recognizes modern Chrome URLs, favicons, and restricted URLs', () => {
+    expect(isNewTabUrl('chrome://newtab/')).toBe(true);
+    expect(isNewTabUrl('chrome://new-tab-page/')).toBe(true);
+    expect(isNewTabUrl('https://example.com')).toBe(false);
+
+    expect(isRestrictedUrl('chrome://crash/')).toBe(true);
+    expect(isRestrictedUrl('javascript:alert(1)')).toBe(true);
+    expect(isRestrictedUrl('https://example.com')).toBe(false);
+
+    expect(normalizeUrl('example.com')).toBe('https://example.com');
+    expect(getFaviconUrl('https://example.com/a')).toBe(
+      'chrome-extension://test-extension-id/_favicon/?pageUrl=https%3A%2F%2Fexample.com%2Fa&size=32',
+    );
+    expect(getFaviconUrl('chrome://settings')).toBe('images/globe.png');
+  });
+
+  test('debounces context menu refreshes and skips unchanged menu updates', async () => {
+    const tabsQueryMock = chrome.tabs.query as unknown as ReturnType<typeof vi.fn>;
+    tabsQueryMock.mockResolvedValue([
+      { id: 1, windowId: 1, index: 0, url: 'https://example.com', title: 'Example', active: true, pinned: false },
+    ]);
+
+    await rebuildContextMenus();
+    const initialUpdates = vi.mocked(chrome.contextMenus.update).mock.calls.length;
+    expect(initialUpdates).toBeGreaterThan(0);
+
+    vi.mocked(chrome.contextMenus.update).mockClear();
+    // Same active tabs -> diffing should trigger 0 IPC updates
+    await refreshContextMenuStates();
+    expect(chrome.contextMenus.update).toHaveBeenCalledTimes(0);
+
+    // Rapid scheduleContextMenuRefresh calls coalesce into a single debounced run
+    vi.useFakeTimers();
+    tabsQueryMock.mockResolvedValue([
+      { id: 1, windowId: 1, index: 0, url: 'https://example.com', title: 'Example', active: false, pinned: false },
+      { id: 2, windowId: 1, index: 1, url: 'https://news.ycombinator.com', title: 'HN', active: true, pinned: false },
+    ]);
+    scheduleContextMenuRefresh(80);
+    scheduleContextMenuRefresh(80);
+    scheduleContextMenuRefresh(80);
+    await vi.advanceTimersByTimeAsync(100);
+    vi.useRealTimers();
+
+    // Only changed menu items (sendTabsToTheLeftMenu, sendTabsExceptThisMenu, excludeWebSiteContextMenu) updated
+    expect(vi.mocked(chrome.contextMenus.update).mock.calls.length).toBeLessThan(8);
+    expect(vi.mocked(chrome.contextMenus.update).mock.calls.length).toBeGreaterThan(0);
+  });
+
+  test('batch selection: deletes unlocked selections in one storage write while protecting locked groups', async () => {
+    await coreApi.importUrls('https://a.com | A\nhttps://b.com | B\n\nhttps://c.com | C\nhttps://d.com | D');
+    let state = await coreApi.getState();
+    const lockedGroup = state.tabGroups[0];
+    const openGroup = state.tabGroups[1];
+
+    await coreApi.updateTabGroup(lockedGroup.id, { locked: true });
+    vi.mocked(chrome.storage.local.set).mockClear();
+
+    const result = await coreApi.deleteSelectedTabs([
+      { tabGroupId: lockedGroup.id, tabIds: [lockedGroup.tabsMeta[0].id] },
+      { tabGroupId: openGroup.id, tabIds: [openGroup.tabsMeta[0].id] },
+    ]);
+
+    expect(result).toEqual({ deletedCount: 1, skippedLockedCount: 1 });
+    expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+
+    state = await coreApi.getState();
+    expect(state.tabGroups.find(g => g.id === lockedGroup.id)!.tabsMeta).toHaveLength(2);
+    expect(state.tabGroups.find(g => g.id === openGroup.id)!.tabsMeta.map(t => t.url)).toEqual(['https://d.com']);
+  });
+
+  test('batch selection: groups and restores selected tabs across multiple groups in one storage write', async () => {
+    await coreApi.importUrls('https://one.com | One\nhttps://two.com | Two\n\nhttps://three.com | Three');
+    let state = await coreApi.getState();
+    const g1 = state.tabGroups[0];
+    const g2 = state.tabGroups[1];
+
+    vi.mocked(chrome.storage.local.set).mockClear();
+    const newGroupId = await coreApi.groupSelectedTabs([
+      { tabGroupId: g1.id, tabIds: [g1.tabsMeta[0].id] },
+      { tabGroupId: g2.id, tabIds: [g2.tabsMeta[0].id] },
+    ]);
+
+    expect(newGroupId).toBeTruthy();
+    expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+
+    state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(2);
+    const createdGroup = state.tabGroups.find(g => g.id === newGroupId)!;
+    expect(createdGroup.tabsMeta.map(t => t.url)).toEqual(['https://one.com', 'https://three.com']);
+
+    vi.mocked(chrome.storage.local.set).mockClear();
+    await coreApi.restoreSelectedTabs(
+      [{ tabGroupId: createdGroup.id, tabIds: createdGroup.tabsMeta.map(t => t.id) }],
+      { removeFromGroups: true, windowMode: 'currentWindow' },
+    );
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(2);
+    expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+    state = await coreApi.getState();
+    expect(state.tabGroups.map(g => g.tabsMeta.map(t => t.url))).toEqual([['https://two.com']]);
+  });
+
+  test('mergeTabsIntoGroup: merges selected tabs or entire groups into target group in one write and honors locks', async () => {
+    await coreApi.importUrls(
+      'https://a1.com | A1\nhttps://a2.com | A2\n\nhttps://b1.com | B1\n\nhttps://c1.com | C1\nhttps://c2.com | C2\n\nhttps://d1.com | D1',
+    );
+    let state = await coreApi.getState();
+    const gA = state.tabGroups[0];
+    const gB = state.tabGroups[1];
+    const gC = state.tabGroups[2];
+    const gD = state.tabGroups[3];
+
+    // Lock gD so its tabs are skipped during merge
+    await coreApi.updateTabGroup(gD.id, { locked: true });
+
+    // Merge gA[0], all of gB, and locked gD[0] before gC[1]
+    vi.mocked(chrome.storage.local.set).mockClear();
+    const res1 = await coreApi.mergeTabsIntoGroup(
+      [
+        { tabGroupId: gA.id, tabIds: [gA.tabsMeta[0].id] },
+        { tabGroupId: gB.id, tabIds: gB.tabsMeta.map(t => t.id) },
+        { tabGroupId: gD.id, tabIds: [gD.tabsMeta[0].id] },
+      ],
+      gC.id,
+      gC.tabsMeta[1].id,
+    );
+
+    expect(res1).toEqual({ movedCount: 2, skippedLockedCount: 1 });
+    expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+
+    state = await coreApi.getState();
+    // gB was emptied and removed; gA, gC, gD remain
+    expect(state.tabGroups.map(g => g.id)).toEqual([gA.id, gC.id, gD.id]);
+    expect(state.tabGroups.find(g => g.id === gA.id)!.tabsMeta.map(t => t.url)).toEqual(['https://a2.com']);
+    expect(state.tabGroups.find(g => g.id === gC.id)!.tabsMeta.map(t => t.url)).toEqual([
+      'https://c1.com',
+      'https://a1.com',
+      'https://b1.com',
+      'https://c2.com',
+    ]);
+
+    // Append remaining gA[0] to end of gC (undefined targetTabId)
+    vi.mocked(chrome.storage.local.set).mockClear();
+    const res2 = await coreApi.mergeTabsIntoGroup(
+      [{ tabGroupId: gA.id, tabIds: [state.tabGroups[0].tabsMeta[0].id] }],
+      gC.id,
+    );
+    expect(res2).toEqual({ movedCount: 1, skippedLockedCount: 0 });
+    expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+
+    state = await coreApi.getState();
+    expect(state.tabGroups.map(g => g.id)).toEqual([gC.id, gD.id]);
+    expect(state.tabGroups.find(g => g.id === gC.id)!.tabsMeta.map(t => t.url)).toEqual([
+      'https://c1.com',
+      'https://a1.com',
+      'https://b1.com',
+      'https://c2.com',
+      'https://a2.com',
+    ]);
+
+    // Reject merging into a locked target group (gD)
+    vi.mocked(chrome.storage.local.set).mockClear();
+    const res3 = await coreApi.mergeTabsIntoGroup(
+      [{ tabGroupId: gC.id, tabIds: [state.tabGroups[0].tabsMeta[0].id] }],
+      gD.id,
+    );
+    expect(res3).toEqual({ movedCount: 0, skippedLockedCount: 1 });
+    expect(chrome.storage.local.set).not.toHaveBeenCalled();
+  });
+});
