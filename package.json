@@ -1,6 +1,6 @@
 {
   "name": "intabox",
-  "version": "1.91.0",
+  "version": "1.0.0",
   "description": "Intabox — fast, minimalist black & white tab inbox for Chrome.",
   "type": "module",
   "engines": {

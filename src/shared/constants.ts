@@ -2,7 +2,7 @@ import type { RequiredSettingMap, Settings } from './types.ts';
 
 declare const __INTABOX_BUILD_ID__: string | undefined;
 
-export const EXTENSION_VERSION = '1.91.0';
+export const EXTENSION_VERSION = '1.0.0';
 export const BUILD_ID = typeof __INTABOX_BUILD_ID__ !== 'undefined' ? __INTABOX_BUILD_ID__ : EXTENSION_VERSION;
 export const APP_NAME = 'Intabox';
 export const INTABOX_REPO_URL = 'https://github.com/cutbypham/intabox';
