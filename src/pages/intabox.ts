@@ -469,10 +469,8 @@ class TabItemView {
   readonly rowEl: HTMLDivElement;
   readonly tabId: string;
   readonly checkboxEl: HTMLInputElement;
-  private readonly groupView: TabGroupView;
 
   constructor(tabMeta: TabMeta, groupView: TabGroupView, callbacks: GroupViewCallbacks) {
-    this.groupView = groupView;
     this.tabId = tabMeta.id;
 
     const cleanTitle = trimWhitespace(sanitizeTitle(tabMeta.title)) || 'Untitled';
