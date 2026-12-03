@@ -2,7 +2,7 @@
 
 A minimal tab inbox for Chrome. Because you are definitely going to read those 147 open tabs later.
 
-![Intabox UI](docs/preview.jpg)
+![Intabox UI](docs/preview.png)
 
 ## What it does
 
