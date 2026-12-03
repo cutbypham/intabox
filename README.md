@@ -32,3 +32,9 @@ pnpm run pack
 ```
 
 `pnpm run pack` builds and packages `dist/intabox-<version>.zip` ready for the Chrome Web Store.
+
+
+```markdown
+## Todos:
+- add option to collap the long tabs group add option in option pages and turn on by default
+```
