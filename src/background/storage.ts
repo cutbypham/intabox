@@ -84,7 +84,7 @@ export class StorageEngine {
 
     const pendingWrites: Record<string, unknown> = {};
     if (stateDirty) {
-      pendingWrites.state = JSON.stringify(state);
+      pendingWrites.state = state;
     }
     if (!raw.installDate) {
       pendingWrites.installDate = Date.now();
@@ -113,7 +113,7 @@ export class StorageEngine {
     sanitizeStateInPlace(nextState);
     this.cachedState = nextState;
     this.rebuildUrlIndex();
-    await chrome.storage.local.set({ state: JSON.stringify(nextState) });
+    await chrome.storage.local.set({ state: nextState });
   }
 
   hasSavedUrl(normalizedUrl: string): boolean {
@@ -133,7 +133,7 @@ export class StorageEngine {
 
   async saveSettings(nextSettings: Settings): Promise<void> {
     this.cachedSettings = nextSettings;
-    await chrome.storage.local.set({ settings: JSON.stringify(nextSettings) });
+    await chrome.storage.local.set({ settings: nextSettings });
   }
 
   async getLastSeenVersion(): Promise<string | undefined> {

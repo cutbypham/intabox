@@ -251,7 +251,7 @@ export function measureTextWidth(text: string, fontSizePx: number, fontWeight = 
     }
   }
   if (measureCanvasCtx) {
-    measureCanvasCtx.font = `${fontWeight} ${fontSizePx}px 'Open Sans', 'Helvetica Neue', Arial, sans-serif`;
+    measureCanvasCtx.font = `${fontWeight} ${fontSizePx}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
     return Math.ceil(measureCanvasCtx.measureText(text).width);
   }
   return Math.max(20, text.length * fontSizePx * 0.55);
