@@ -37,4 +37,7 @@ pnpm run pack
 ```markdown
 ## Todos:
 - add option to collap the long tabs group add option in option pages and turn on by default
+- able to sync using browser's native sync storage like ublock do for the user custom block rule -> sync tabs between device
+- restore tab group names and archive again like workspace like workona, idk how it work base on this things cuz this not workspace things like workona 
+- better color theme easy to see things but keep it simple don't use extra font boat stuff like that
 ```
