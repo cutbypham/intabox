@@ -1,7 +1,7 @@
 {
   "name": "intabox",
   "version": "1.0.0",
-  "description": "Intabox — fast, minimalist black & white tab inbox for Chrome.",
+  "description": "A minimal tab inbox for Chrome. Because you are definitely going to read those 147 open tabs later.",
   "type": "module",
   "engines": {
     "node": ">=20.0.0"

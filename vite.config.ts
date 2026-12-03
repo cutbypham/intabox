@@ -17,7 +17,10 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
   return {
     name: 'intabox-extension-plugin',
     async writeBundle() {
-      const pkg = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8')) as { version: string };
+      const pkg = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8')) as {
+        version: string;
+        description: string;
+      };
 
       const commonWorkerBuild = {
         target: 'chrome120',
@@ -69,7 +72,7 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
         manifest_version: 3,
         minimum_chrome_version: '120',
         name: 'Intabox',
-        description: 'Save up to 95% memory and reduce tab clutter',
+        description: pkg.description,
         version: pkg.version,
         commands: {
           _execute_action: {
