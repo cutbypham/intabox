@@ -392,4 +392,102 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     const undoEmpty = await coreApi.undo();
     expect(undoEmpty).toEqual({ undone: false });
   });
+
+  test('renamed tab group keeps its name across restore and re-archive', async () => {
+    await coreApi.importUrls('https://one.com\nhttps://two.com');
+    let state = await coreApi.getState();
+    const groupId = state.tabGroups[0].id;
+
+    await coreApi.updateTabGroup(groupId, { label: 'Research' });
+
+    const tabsCreateMock = chrome.tabs.create as unknown as ReturnType<typeof vi.fn>;
+    const tabsQueryMock = chrome.tabs.query as unknown as ReturnType<typeof vi.fn>;
+    const tabsGroupMock = chrome.tabs.group as unknown as ReturnType<typeof vi.fn>;
+    const tabGroupsUpdateMock = chrome.tabGroups.update as unknown as ReturnType<typeof vi.fn>;
+    const tabGroupsQueryMock = chrome.tabGroups.query as unknown as ReturnType<typeof vi.fn>;
+
+    let nextTabId = 100;
+    tabsCreateMock.mockImplementation(async (props: chrome.tabs.CreateProperties) => ({
+      id: nextTabId++,
+      windowId: props.windowId ?? 1,
+      index: 0,
+      pinned: Boolean(props.pinned),
+      url: props.url,
+    }));
+
+    // Restore into current window -> should create a Chrome tab group titled "Research"
+    await coreApi.restoreTabGroup(groupId, { deleteAfterRestore: true, windowMode: 'currentWindow' });
+
+    expect(tabsGroupMock).toHaveBeenCalledTimes(1);
+    expect(tabGroupsUpdateMock).toHaveBeenCalledWith(42, { title: 'Research' });
+
+    // Re-archive tabs from Chrome where they belong to Chrome tab group 42 ("Research")
+    tabsQueryMock.mockResolvedValueOnce([
+      { id: 100, windowId: 1, index: 0, url: 'https://one.com', title: 'One', groupId: 42 },
+      { id: 101, windowId: 1, index: 1, url: 'https://two.com', title: 'Two', groupId: 42 },
+    ]);
+    tabGroupsQueryMock.mockResolvedValueOnce([
+      { id: 42, title: 'Research', color: 'blue', collapsed: false, windowId: 1 },
+    ]);
+
+    await coreApi.sendAllTabsInCurrentWindow(undefined, 1);
+
+    state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(1);
+    expect(state.tabGroups[0].label).toBe('Research');
+    expect(state.tabGroups[0].tabsMeta.map(t => t.url)).toEqual(['https://one.com', 'https://two.com']);
+  });
+
+  test('restoreSelectedTabs from a single named group preserves its label in browser tab group', async () => {
+    await coreApi.importUrls('https://alpha.com\nhttps://beta.com');
+    const state = await coreApi.getState();
+    const group = state.tabGroups[0];
+    await coreApi.updateTabGroup(group.id, { label: 'Reading List' });
+
+    const tabsCreateMock = chrome.tabs.create as unknown as ReturnType<typeof vi.fn>;
+    const tabsGroupMock = chrome.tabs.group as unknown as ReturnType<typeof vi.fn>;
+    const tabGroupsUpdateMock = chrome.tabGroups.update as unknown as ReturnType<typeof vi.fn>;
+
+    let nextTabId = 200;
+    tabsCreateMock.mockImplementation(async (props: chrome.tabs.CreateProperties) => ({
+      id: nextTabId++,
+      windowId: props.windowId ?? 1,
+      index: 0,
+      pinned: Boolean(props.pinned),
+      url: props.url,
+    }));
+
+    await coreApi.restoreSelectedTabs(
+      [{ tabGroupId: group.id, tabIds: [group.tabsMeta[0].id] }],
+      { removeFromGroups: true, windowMode: 'currentWindow' },
+    );
+
+    expect(tabsGroupMock).toHaveBeenCalledTimes(1);
+    expect(tabGroupsUpdateMock).toHaveBeenCalledWith(42, { title: 'Reading List' });
+  });
+
+  test('sendAllTabsInCurrentWindow archives both ungrouped tabs and tab groups when active tab is not in a tab group', async () => {
+    const tabsQueryMock = chrome.tabs.query as unknown as ReturnType<typeof vi.fn>;
+    const tabGroupsQueryMock = chrome.tabGroups.query as unknown as ReturnType<typeof vi.fn>;
+
+    tabsQueryMock.mockResolvedValueOnce([
+      { id: 1, windowId: 1, index: 0, url: 'https://ungrouped.com', title: 'Ungrouped', active: true, groupId: -1 },
+      { id: 2, windowId: 1, index: 1, url: 'https://grouped-a.com', title: 'Grouped A', active: false, groupId: 77 },
+      { id: 3, windowId: 1, index: 2, url: 'https://grouped-b.com', title: 'Grouped B', active: false, groupId: 77 },
+    ]);
+    tabGroupsQueryMock.mockResolvedValueOnce([
+      { id: 77, title: 'Work', color: 'green', collapsed: false, windowId: 1 },
+    ]);
+
+    await coreApi.sendAllTabsInCurrentWindow(undefined, 1);
+
+    const state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(2);
+    expect(state.tabGroups[0].tabsMeta.map(t => t.url)).toEqual(['https://ungrouped.com']);
+    expect(state.tabGroups[0].label).toBeUndefined();
+    expect(state.tabGroups[1].label).toBe('Work');
+    expect(state.tabGroups[1].groupType).toBe('tabGroup');
+    expect(state.tabGroups[1].tabsMeta.map(t => t.url)).toEqual(['https://grouped-a.com', 'https://grouped-b.com']);
+    expect(chrome.tabs.remove).toHaveBeenCalledWith([1, 2, 3]);
+  });
 });

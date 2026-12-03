@@ -82,7 +82,7 @@ class InlineEditableTitle {
 
     this.setValue(this.value, false, true, options.onSave);
 
-    textEl.onmouseup = () => {
+    textEl.ondblclick = () => {
       if (this.editing || options.isLocked()) return false;
       this.startEditing(options.fontSizePx, options.fontWeight, options.className, options.onSave);
       return false;
@@ -698,7 +698,6 @@ class TabGroupView {
 
   private readonly starIcon: HTMLSpanElement;
   private readonly lockIcon: HTMLSpanElement;
-  private readonly tabGroupIcon: HTMLSpanElement;
   private readonly titleWrapper: HTMLDivElement;
   private readonly titleEditor: InlineEditableTitle;
   private readonly countEl: HTMLDivElement;
@@ -719,6 +718,7 @@ class TabGroupView {
 
     const groupDiv = document.createElement('div');
     groupDiv.className = this.locked ? 'tabGroup group-locked' : 'tabGroup';
+    if (group.color) groupDiv.dataset.groupColor = group.color;
     this.div = groupDiv;
 
     const header = document.createElement('div');
@@ -743,7 +743,7 @@ class TabGroupView {
       callbacks.onGroupCheckboxToggle(this.groupId, this.groupCheckbox.checked);
     };
 
-    const wrapIcon = (iconName: 'star' | 'lock' | 'tabGroup', visible: boolean, className: string) => {
+    const wrapIcon = (iconName: 'star' | 'lock', visible: boolean, className: string) => {
       const span = document.createElement('span');
       span.className = className;
       span.style.display = visible ? 'inline-flex' : 'none';
@@ -755,7 +755,6 @@ class TabGroupView {
 
     this.starIcon = wrapIcon('star', Boolean(group.starred), 'starImg');
     this.lockIcon = wrapIcon('lock', this.locked, 'lockImg');
-    this.tabGroupIcon = wrapIcon('tabGroup', group.groupType === 'tabGroup', 'tabGroupImg');
 
     const titleOuter = document.createElement('div');
     titleOuter.style.display = 'inline-block';
@@ -773,6 +772,7 @@ class TabGroupView {
       const cleaned = trimWhitespace(nextLabel);
       this.label = cleaned;
       this.titleWrapper.style.display = cleaned ? 'inline-block' : 'none';
+      this.countEl.style.display = cleaned ? 'none' : 'inline-block';
       await callCore('updateTabGroup', this.groupId, { label: cleaned || undefined });
     };
 
@@ -788,17 +788,31 @@ class TabGroupView {
 
     this.countEl = document.createElement('div');
     this.countEl.className = 'tabCount';
-    this.countEl.style.display = 'inline-block';
+    this.countEl.style.display = this.label ? 'none' : 'inline-block';
     this.countEl.style.fontSize = '24px';
     this.countEl.style.color = 'var(--text-color-weak)';
     this.countEl.style.fontWeight = '300';
     this.countEl.style.verticalAlign = 'middle';
 
+    const beginRename = () => {
+      if (this.locked) return;
+      if (!this.label) {
+        this.titleEditor.setValue('', false, true);
+      }
+      this.titleWrapper.style.display = 'inline-block';
+      this.countEl.style.display = 'none';
+      this.titleEditor.startEditing(24, '300', 'tabGroupTitleText', saveTitle);
+    };
+
+    this.countEl.ondblclick = () => {
+      beginRename();
+      return false;
+    };
+
     leftMeta.append(
       this.groupCheckbox,
       this.starIcon,
       this.lockIcon,
-      this.tabGroupIcon,
       titleOuter,
       this.countEl,
     );
@@ -851,13 +865,7 @@ class TabGroupView {
       paddingEndPx: 20,
       enabled: !this.locked,
       className: 'renameTabGroupButton',
-      onClick: () => {
-        if (!this.label) {
-          this.titleEditor.setValue('', false, true);
-        }
-        this.titleWrapper.style.display = 'inline-block';
-        this.titleEditor.startEditing(24, '300', 'tabGroupTitleText', saveTitle);
-      },
+      onClick: beginRename,
       onDisabledClick: () => {
         alert('To rename this tab group, you must unlock it first');
       },
@@ -916,7 +924,7 @@ class TabGroupView {
       canStartDrag: downEvent => {
         const target = downEvent.target;
         if (!(target instanceof Element)) return false;
-        if (target.closest('input, button, a, img, .clickable, .tab-delete-btn, .tabGroupTitleText')) return false;
+        if (target.closest('input, button, a, img, .clickable, .tab-delete-btn')) return false;
         return Boolean(target.closest('.tabGroupHeader')) || this.div.classList.contains('is-group-selected');
       },
       getPayload: () => callbacks.getGroupDragPayload(this.groupId),
@@ -1083,6 +1091,7 @@ class TabGroupView {
   setLabel(nextLabel: string | undefined): void {
     this.label = trimWhitespace(nextLabel);
     this.titleWrapper.style.display = this.label ? 'inline-block' : 'none';
+    this.countEl.style.display = this.label ? 'none' : 'inline-block';
     this.titleEditor.setValue(this.label, false, true);
   }
 
@@ -1101,10 +1110,6 @@ class TabGroupView {
     for (const tabView of this.tabs.values()) {
       tabView.setLocked(locked);
     }
-  }
-
-  setGroupType(groupType: TabGroupType): void {
-    this.tabGroupIcon.style.display = groupType === 'tabGroup' ? 'inline-flex' : 'none';
   }
 
   moveToIndex(newIndex: number): void {
@@ -1882,7 +1887,6 @@ class IntaboxPageApp {
         if (mutation.hasLabel) view.setLabel(mutation.label);
         if (mutation.starred !== undefined) view.setStarred(mutation.starred);
         if (mutation.locked !== undefined) view.setLocked(mutation.locked);
-        if (mutation.groupType !== undefined) view.setGroupType(mutation.groupType);
         if (mutation.newIndex !== undefined) view.moveToIndex(mutation.newIndex);
         break;
       }

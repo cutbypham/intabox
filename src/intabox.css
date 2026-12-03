@@ -31,6 +31,15 @@
     --action-lock: #b45309;
     --action-copy: #7c3aed;
     --action-merge: #0f766e;
+    --group-color-grey: #5f6368;
+    --group-color-blue: #1a73e8;
+    --group-color-red: #d93025;
+    --group-color-yellow: #b06000;
+    --group-color-green: #188038;
+    --group-color-pink: #d01884;
+    --group-color-purple: #9334e6;
+    --group-color-cyan: #007b83;
+    --group-color-orange: #e8710a;
   }
 }
 
@@ -67,6 +76,15 @@
     --action-lock: #fbbf24;
     --action-copy: #c084fc;
     --action-merge: #2dd4bf;
+    --group-color-grey: #bdc1c6;
+    --group-color-blue: #8ab4f8;
+    --group-color-red: #f28b82;
+    --group-color-yellow: #fdd663;
+    --group-color-green: #81c995;
+    --group-color-pink: #ff8bcb;
+    --group-color-purple: #c58af9;
+    --group-color-cyan: #78d9ec;
+    --group-color-orange: #fcad70;
   }
 }
 
@@ -188,6 +206,34 @@ input[type='text'] {
 
 .tabGroupTitleText {
   color: var(--text-color);
+}
+
+.tabGroup[data-group-color='grey'] .tabGroupTitleText {
+  color: var(--group-color-grey);
+}
+.tabGroup[data-group-color='blue'] .tabGroupTitleText {
+  color: var(--group-color-blue);
+}
+.tabGroup[data-group-color='red'] .tabGroupTitleText {
+  color: var(--group-color-red);
+}
+.tabGroup[data-group-color='yellow'] .tabGroupTitleText {
+  color: var(--group-color-yellow);
+}
+.tabGroup[data-group-color='green'] .tabGroupTitleText {
+  color: var(--group-color-green);
+}
+.tabGroup[data-group-color='pink'] .tabGroupTitleText {
+  color: var(--group-color-pink);
+}
+.tabGroup[data-group-color='purple'] .tabGroupTitleText {
+  color: var(--group-color-purple);
+}
+.tabGroup[data-group-color='cyan'] .tabGroupTitleText {
+  color: var(--group-color-cyan);
+}
+.tabGroup[data-group-color='orange'] .tabGroupTitleText {
+  color: var(--group-color-orange);
 }
 
 .tabGroup {

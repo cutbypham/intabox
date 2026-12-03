@@ -400,6 +400,7 @@ async function restoreGroupTabsToBrowser(group: TabGroup, windowMode?: 'newWindo
   const fileAccessAllowed = await isFileSchemeAllowed();
   const usePlaceholder = !fileAccessAllowed;
   const isBrowserTabGroup = Boolean(chrome.tabGroups) && group.groupType === 'tabGroup';
+  const shouldGroupInBrowser = isBrowserTabGroup || (Boolean(chrome.tabGroups) && Boolean(group.label));
   const restorableTabs = group.tabsMeta.filter(t => !isRestrictedUrl(t.url));
   if (restorableTabs.length === 0) return;
 
@@ -468,11 +469,15 @@ async function restoreGroupTabsToBrowser(group: TabGroup, windowMode?: 'newWindo
     }
   }
 
-  if (isBrowserTabGroup && createdTabs.length > 0 && targetWindowId !== undefined) {
-    const tabIds = createdTabs.map(t => t.id).filter((id): id is number => id !== undefined);
-    if (tabIds.length > 0) {
+  if (shouldGroupInBrowser && createdTabs.length > 0) {
+    const resolvedWindowId = targetWindowId ?? createdTabs[0]?.windowId;
+    const tabIds = createdTabs
+      .filter(t => !t.pinned)
+      .map(t => t.id)
+      .filter((id): id is number => id !== undefined);
+    if (tabIds.length > 0 && resolvedWindowId !== undefined) {
       const chromeGroupId = await chrome.tabs.group({
-        createProperties: { windowId: targetWindowId },
+        createProperties: { windowId: resolvedWindowId },
         tabIds: tabIds as [number, ...number[]],
       });
       const updateOpts: chrome.tabGroups.UpdateProperties = {};
@@ -535,13 +540,10 @@ export const coreApi: CoreApi = {
     const { tabs, activeTab } = await getTabsInWindow(windowId);
     if (tabs.length === 0) return;
 
-    let selected = activeTab ? tabs.filter(t => t.groupId === activeTab.groupId) : tabs;
-    if (activeTab && selected.length === 1 && isIntaboxPageUrl(activeTab.url)) {
-      const other = tabs.find(t => t.groupId !== activeTab.groupId);
-      if (other) {
-        selected = tabs.filter(t => t.groupId === other.groupId);
-      }
-    }
+    const noneGroupId = chrome.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
+    const activeInTabGroup =
+      activeTab !== undefined && activeTab.groupId !== undefined && activeTab.groupId !== noneGroupId;
+    const selected = activeInTabGroup ? tabs.filter(t => t.groupId === activeTab.groupId) : tabs;
 
     const settings = await storage.getSettings();
     const { createdGroups, tabsToClose } = await buildTabGroupsFromBrowserTabs(selected, true, settings);
@@ -903,6 +905,7 @@ export const coreApi: CoreApi = {
   async restoreSelectedTabs(selection: TabSelectionGroup[], options: RestoreSelectedOptions) {
     const selectionMap = new Map(selection.map(s => [s.tabGroupId, new Set(s.tabIds)]));
     const tabsToRestore: TabMeta[] = [];
+    const sourceGroups = new Set<TabGroup>();
     let removedNamedGroup = false;
 
     const syncedGroups = await storage.stateMutex.run(async () => {
@@ -913,10 +916,15 @@ export const coreApi: CoreApi = {
         const selectedIds = selectionMap.get(group.id);
         if (!selectedIds || selectedIds.size === 0) continue;
 
+        let matchedInGroup = false;
         for (const tab of group.tabsMeta) {
           if (selectedIds.has(tab.id)) {
             tabsToRestore.push(tab);
+            matchedInGroup = true;
           }
+        }
+        if (matchedInGroup) {
+          sourceGroups.add(group);
         }
 
         if (options.removeFromGroups && !group.locked) {
@@ -945,10 +953,14 @@ export const coreApi: CoreApi = {
     }
 
     if (tabsToRestore.length > 0) {
+      const singleSourceGroup = sourceGroups.size === 1 ? Array.from(sourceGroups)[0] : undefined;
       const syntheticGroup: TabGroup = {
         id: createId(),
         tabsMeta: tabsToRestore,
         createDate: Date.now(),
+        ...(singleSourceGroup?.label ? { label: singleSourceGroup.label } : {}),
+        ...(singleSourceGroup?.groupType ? { groupType: singleSourceGroup.groupType } : {}),
+        ...(singleSourceGroup?.color ? { color: singleSourceGroup.color } : {}),
       };
       await restoreGroupTabsToBrowser(syntheticGroup, options.windowMode);
     }
