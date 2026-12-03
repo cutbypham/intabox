@@ -9,6 +9,7 @@ A minimal tab inbox for Chrome. Because you are definitely going to read those 1
 - **Collapse tabs into a list** — Press `Alt+A` (or click the icon) to sweep your open tabs into Intabox and pretend your RAM is now free forever. `Alt+Shift+A` opens the inbox directly.
 - **Organize without thinking** — Drag links or whole groups to reorder, merge into another group, or drop at the top to create a new group.
 - **Select things fast** — Checkboxes, `Shift+Click` ranges, or drag a box across the background to bulk-restore, group, copy, or delete.
+- **Undo accidental deletes** — Press `Ctrl+Z` (`Cmd+Z` on Mac) or click **Undo** in the top toast notification to restore deleted tabs or groups (kept for the browser session, up to 20 actions).
 - **Light & dark themes** — Follows your system theme. No settings to argue about.
 - **Local-only** — Everything stays in `chrome.storage.local`. Zero tracking, zero accounts, zero cloud sync to lose your tabs on.
 
@@ -36,7 +37,6 @@ pnpm run pack
 
 ```markdown
 ## Todos:
-- undo option ctrl + z, like when delete tab
 - add option to collap the long tabs group add option in option pages and turn on by default
 - able to sync using browser's native sync storage like ublock do for the user custom block rule -> sync tabs between device
 - restore tab group names and archive again like workspace like workona, idk how it work base on this things cuz this not workspace things like workona 
