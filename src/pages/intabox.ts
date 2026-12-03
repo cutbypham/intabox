@@ -1653,7 +1653,7 @@ class IntaboxPageApp {
       void callCore('sendAllTabsInAllWindows');
     });
 
-    const importExport = createClickableLink('Export / Import URLs', 12.25, () => {
+    const importExport = createClickableLink('Export / Import', 12.25, () => {
       void callCore('openExtensionPage', 'import-export.html');
     });
 
@@ -1661,11 +1661,11 @@ class IntaboxPageApp {
       void callCore('openExtensionPage', 'options.html');
     });
 
-    const aboutLink = createClickableLink('About / Feedback', 12.25, () => {
+    const aboutLink = createClickableLink('About / Contribute', 12.25, () => {
       void callCore('openTab', INTABOX_REPO_URL, false, true);
     });
 
-    settingsDiv.append(bringAll, importExport, optionsLink, aboutLink);
+    settingsDiv.append(bringAll, importExport, aboutLink, optionsLink);
   }
 
   private createGroupView(group: TabGroup): TabGroupView {

@@ -6,8 +6,10 @@ A minimal tab inbox for Chrome. Because you are definitely going to read those 1
 
 ## What it does
 
-- **Collapse tabs into a list** — Press `Alt+A` (or click the icon) to sweep your open tabs into Intabox and pretend your RAM is now free forever. `Alt+Shift+A` opens the inbox directly.
-- **Organize without thinking** — Drag links or whole groups to reorder, merge into another group, or drop at the top to create a new group.
+- **Collapse tabs into a list** — Press `Alt+A` (or click the icon) to sweep your open tabs into Intabox and pretend your RAM is now free forever (`Alt+Shift+A` opens the inbox directly). If you're inside a Chrome tab group, `Alt+A` archives just that group; otherwise it archives all ungrouped tabs and tab groups in the current window.
+- **Remember tab group names & colors** — Renamed groups keep their names across restore and re-archive, and Chrome tab groups keep their matching color on the group title.
+- **Fuzzy search** — Click **Search** next to the `intabox` logo to fuzzy-search across group names, tab titles, and URLs with matched-character highlighting and best-match ranking.
+- **Organize without thinking** — Drag links or whole groups (including named group titles) to reorder, merge into another group, or drop at the top to create a new group. Double-click any group name or unnamed group count to rename it.
 - **Select things fast** — Checkboxes, `Shift+Click` ranges, or drag a box across the background to bulk-restore, group, copy, or delete.
 - **Undo accidental deletes** — Press `Ctrl+Z` (`Cmd+Z` on Mac) or click **Undo** in the top toast notification to restore deleted tabs or groups (kept for the browser session, up to 20 actions).
 - **Light & dark themes** — Follows your system theme. No settings to argue about.
