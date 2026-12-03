@@ -1010,7 +1010,7 @@ export const coreApi: CoreApi = {
       const startIndex = getUnstarredInsertIndex(state.tabGroups);
       state.tabGroups.splice(startIndex, 0, newGroup);
 
-      await storage.saveState(state);
+      await storage.saveState(state, { skipUrlIndexRebuild: true });
       return state.tabGroups;
     });
 
@@ -1101,7 +1101,7 @@ export const coreApi: CoreApi = {
       }
 
       state.tabGroups = state.tabGroups.filter(g => g.tabsMeta.length > 0);
-      await storage.saveState(state);
+      await storage.saveState(state, { skipUrlIndexRebuild: true });
       return state.tabGroups;
     });
 
@@ -1150,7 +1150,7 @@ export const coreApi: CoreApi = {
         mutationMsg.newIndex = state.tabGroups.findIndex(g => g.id === tabGroupId);
       }
 
-      await storage.saveState(state);
+      await storage.saveState(state, { skipUrlIndexRebuild: true });
       return mutationMsg;
     });
 
@@ -1186,7 +1186,7 @@ export const coreApi: CoreApi = {
 
       state.tabGroups.splice(newIndex, 0, moved);
       hasLabel = Boolean(moved.label);
-      await storage.saveState(state);
+      await storage.saveState(state, { skipUrlIndexRebuild: true });
       return {
         type: 'reorderTabGroup',
         tabGroupId,
@@ -1217,7 +1217,7 @@ export const coreApi: CoreApi = {
       const clampedIndex = newIndex === -1 ? group.tabsMeta.length : Math.max(0, newIndex);
       group.tabsMeta.splice(clampedIndex, 0, moved);
 
-      await storage.saveState(state);
+      await storage.saveState(state, { skipUrlIndexRebuild: true });
       return {
         type: 'reorderTab',
         tabGroupId,
@@ -1256,7 +1256,7 @@ export const coreApi: CoreApi = {
         state.tabGroups.splice(sourceGroupIdx, 1);
       }
 
-      await storage.saveState(state);
+      await storage.saveState(state, { skipUrlIndexRebuild: true });
       return {
         type: 'moveTabBetweenTabGroups',
         tabMetaId: tabId,

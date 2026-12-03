@@ -39,6 +39,16 @@ function formatGroupTabCount(count: number): string {
   return count === 1 ? '1 tab' : `${count} tabs`;
 }
 
+function applyDomOrder(parent: HTMLElement, orderedElements: HTMLElement[]): void {
+  const currentChildren = parent.children;
+  for (let i = 0; i < orderedElements.length; i++) {
+    const expected = orderedElements[i];
+    if (currentChildren[i] !== expected) {
+      parent.insertBefore(expected, currentChildren[i] ?? null);
+    }
+  }
+}
+
 function renderHighlightedText(el: HTMLElement, text: string, query: string): void {
   const indices = getFuzzyMatchIndices(query, text);
   if (indices.length === 0) {
@@ -216,7 +226,7 @@ class InlineEditableTitle {
       this.textEl.textContent = this.value;
     }
 
-    if (fixedWidth) {
+    if (fixedWidth && this.value === '') {
       const width = Math.max(measureTextWidth(this.value, 24, '300'), 20);
       this.textEl.style.width = `${width}px`;
       this.div.style.width = `${width}px`;
@@ -1190,9 +1200,10 @@ class TabGroupView {
         const restored = Array.from(this.tabs.values()).sort(
           (a, b) => (orderIndex.get(a.tabId) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.tabId) ?? Number.MAX_SAFE_INTEGER),
         );
-        for (const tabView of restored) {
-          this.tabListEl.appendChild(tabView.rowEl);
-        }
+        applyDomOrder(
+          this.tabListEl,
+          restored.map(tabView => tabView.rowEl),
+        );
         this.preSearchTabOrder = null;
       }
       for (const tabView of this.tabs.values()) {
@@ -1239,9 +1250,10 @@ class TabGroupView {
       if (a.visible !== b.visible) return a.visible ? -1 : 1;
       return b.score - a.score;
     });
-    for (const item of scoredTabs) {
-      this.tabListEl.appendChild(item.tabView.rowEl);
-    }
+    applyDomOrder(
+      this.tabListEl,
+      scoredTabs.map(item => item.tabView.rowEl),
+    );
 
     const groupScore = Math.max(groupNameScore, bestTabScore);
     const groupVisible = scoredTabs.some(item => item.visible);
@@ -1284,6 +1296,7 @@ class TabGroupView {
 
 class IntaboxPageApp {
   private readonly groupViews = new Map<string, TabGroupView>();
+  private readonly groupViewsByEl = new WeakMap<Element, TabGroupView>();
   private readonly pendingMutations: StateMutation[] = [];
   private readonly selection = new SelectionManager();
   private initialized = false;
@@ -1291,6 +1304,7 @@ class IntaboxPageApp {
   private emptyMsgEl!: HTMLDivElement;
   private searchEmptyEl!: HTMLDivElement;
   private searchQuery = '';
+  private searchDebounceTimer: number | null = null;
   private preSearchGroupOrder: string[] | null = null;
   private selectionBarEl!: HTMLDivElement;
   private selectionCountEl!: HTMLSpanElement;
@@ -1389,12 +1403,8 @@ class IntaboxPageApp {
     if (!this.tabGroupsContainer) return [];
     const views: TabGroupView[] = [];
     for (const child of Array.from(this.tabGroupsContainer.children)) {
-      for (const view of this.groupViews.values()) {
-        if (view.div === child) {
-          views.push(view);
-          break;
-        }
-      }
+      const view = this.groupViewsByEl.get(child);
+      if (view) views.push(view);
     }
     return views;
   }
@@ -1669,7 +1679,7 @@ class IntaboxPageApp {
   }
 
   private createGroupView(group: TabGroup): TabGroupView {
-    return new TabGroupView(group, {
+    const view = new TabGroupView(group, {
       onGroupCheckboxToggle: (groupId, selectAll) => {
         const groupView = this.groupViews.get(groupId);
         if (!groupView) return;
@@ -1694,6 +1704,8 @@ class IntaboxPageApp {
         this.handleReorderGroup(draggedGroupId, targetGroupId, position),
       onDeleted: message => this.showUndoToast(message),
     });
+    this.groupViewsByEl.set(view.div, view);
+    return view;
   }
 
   private buildUnlockedSelectionPayload(): {
@@ -1983,6 +1995,10 @@ class IntaboxPageApp {
     };
 
     const closeAndClear = () => {
+      if (this.searchDebounceTimer !== null) {
+        window.clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
       input.value = '';
       this.searchQuery = '';
       wrap.classList.remove('is-open');
@@ -1993,7 +2009,13 @@ class IntaboxPageApp {
 
     input.oninput = () => {
       this.searchQuery = input.value;
-      this.applySearchFilter();
+      if (this.searchDebounceTimer !== null) {
+        window.clearTimeout(this.searchDebounceTimer);
+      }
+      this.searchDebounceTimer = window.setTimeout(() => {
+        this.searchDebounceTimer = null;
+        this.applySearchFilter();
+      }, 60);
     };
 
     input.onkeydown = event => {
@@ -2030,9 +2052,10 @@ class IntaboxPageApp {
         const restored = Array.from(this.groupViews.values()).sort(
           (a, b) => (orderIndex.get(a.groupId) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.groupId) ?? Number.MAX_SAFE_INTEGER),
         );
-        for (const view of restored) {
-          this.tabGroupsContainer.appendChild(view.div);
-        }
+        applyDomOrder(
+          this.tabGroupsContainer,
+          restored.map(view => view.div),
+        );
         this.preSearchGroupOrder = null;
       }
       for (const view of this.groupViews.values()) {
@@ -2057,9 +2080,10 @@ class IntaboxPageApp {
     }
 
     scoredGroups.sort((a, b) => b.score - a.score);
-    for (const item of scoredGroups) {
-      this.tabGroupsContainer.appendChild(item.view.div);
-    }
+    applyDomOrder(
+      this.tabGroupsContainer,
+      scoredGroups.map(item => item.view.div),
+    );
 
     if (this.searchEmptyEl) {
       this.searchEmptyEl.style.display = visibleGroups === 0 && this.groupViews.size > 0 ? 'block' : 'none';

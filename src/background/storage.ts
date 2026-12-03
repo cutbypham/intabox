@@ -103,10 +103,12 @@ export class StorageEngine {
     return this.cachedState!;
   }
 
-  async saveState(nextState: ExtensionState): Promise<void> {
+  async saveState(nextState: ExtensionState, options?: { skipUrlIndexRebuild?: boolean }): Promise<void> {
     sanitizeStateInPlace(nextState);
     this.cachedState = nextState;
-    this.rebuildUrlIndex();
+    if (!options?.skipUrlIndexRebuild) {
+      this.rebuildUrlIndex();
+    }
     await chrome.storage.local.set({ state: nextState });
   }
 
