@@ -269,6 +269,7 @@ export interface DragPayload {
   sourceGroupIds: Set<string>;
   draggedTabIds: Set<string>;
   singleTab?: { groupId: string; tabId: string };
+  draggedGroupId?: string;
 }
 
 interface PageRect {
@@ -409,6 +410,9 @@ export class DragController {
           this.pendingDx = dx;
           this.pendingDy = dy;
           document.body.classList.add('is-dragging-tabs');
+          if (nextPayload.draggedGroupId) {
+            document.body.classList.add('is-dragging-group');
+          }
 
           for (const zone of this.dropZones) {
             if (zone.element.isConnected && (!zone.canAccept || zone.canAccept(nextPayload))) {
@@ -485,7 +489,7 @@ export class DragController {
 
         if (!started) return;
         this.isDragging = false;
-        document.body.classList.remove('is-dragging-tabs');
+        document.body.classList.remove('is-dragging-tabs', 'is-dragging-group');
 
         const swallowClick = (clickEvent: MouseEvent) => {
           clickEvent.preventDefault();

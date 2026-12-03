@@ -191,6 +191,7 @@ input[type='text'] {
 }
 
 .tabGroup {
+  position: relative;
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
   width: fit-content;
@@ -336,6 +337,68 @@ input[type='text'] {
 
 body.is-dragging-tabs .new-group-drop-zone {
   display: flex;
+}
+
+body.is-dragging-group .new-group-drop-zone {
+  display: none;
+}
+
+.group-reorder-drop-zone {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+body.is-dragging-group .group-reorder-drop-zone {
+  display: block;
+}
+
+.group-reorder-drop-zone--before {
+  top: -11px;
+}
+
+.group-reorder-drop-zone--after {
+  bottom: -11px;
+}
+
+.tabGroup:first-child .group-reorder-drop-zone--before {
+  top: -20px;
+  height: 32px;
+}
+
+.tabGroup:last-child .group-reorder-drop-zone--after {
+  bottom: -24px;
+  height: 36px;
+}
+
+.group-reorder-drop-zone.is-drop-target::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background-color: var(--accent-bg);
+}
+
+.group-reorder-drop-zone--before.is-drop-target::after {
+  top: 9px;
+}
+
+.tabGroup:first-child .group-reorder-drop-zone--before.is-drop-target::after {
+  top: 18px;
+}
+
+.group-reorder-drop-zone--after.is-drop-target::after {
+  bottom: 9px;
+}
+
+.tabGroup:last-child .group-reorder-drop-zone--after.is-drop-target::after {
+  bottom: 22px;
 }
 
 .new-group-drop-zone.is-drop-target {

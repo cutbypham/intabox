@@ -89,6 +89,11 @@ export type StateMutation =
       newIndex?: number;
     }
   | {
+      type: 'reorderTabGroup';
+      tabGroupId: string;
+      newIndex: number;
+    }
+  | {
       type: 'reorderTab';
       tabGroupId: string;
       tabMetaId: string;
@@ -165,6 +170,7 @@ export interface CoreApi {
     targetTabId?: string,
   ): Promise<{ movedCount: number; skippedLockedCount: number }>;
   updateTabGroup(tabGroupId: string, patch: TabGroupUpdatePatch): Promise<void>;
+  reorderTabGroup(tabGroupId: string, targetGroupId: string, position: 'before' | 'after'): Promise<void>;
   reorderTab(tabGroupId: string, tabId: string, targetTabId?: string): Promise<void>;
   moveTabBetweenGroups(
     sourceGroupId: string,

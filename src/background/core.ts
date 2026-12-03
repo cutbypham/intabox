@@ -1001,6 +1001,46 @@ export const coreApi: CoreApi = {
     }
   },
 
+  async reorderTabGroup(tabGroupId, targetGroupId, position) {
+    if (tabGroupId === targetGroupId) return;
+    let hasLabel = false;
+    const mutation = await storage.stateMutex.run(async () => {
+      const state = await storage.getState();
+      const fromIdx = state.tabGroups.findIndex(g => g.id === tabGroupId);
+      if (fromIdx === -1) return null;
+
+      const movingGroup = state.tabGroups[fromIdx];
+      if (movingGroup.locked) return null;
+
+      if (!state.tabGroups.some(g => g.id === targetGroupId)) return null;
+
+      const [moved] = state.tabGroups.splice(fromIdx, 1);
+      const targetIdx = state.tabGroups.findIndex(g => g.id === targetGroupId);
+      const newIndex = position === 'before' ? targetIdx : targetIdx + 1;
+
+      if (newIndex === fromIdx) {
+        state.tabGroups.splice(fromIdx, 0, moved);
+        return null;
+      }
+
+      state.tabGroups.splice(newIndex, 0, moved);
+      hasLabel = Boolean(moved.label);
+      await storage.saveState(state);
+      return {
+        type: 'reorderTabGroup',
+        tabGroupId,
+        newIndex,
+      } satisfies StateMutation;
+    });
+
+    if (mutation) {
+      await broadcastMutation(mutation);
+      if (hasLabel) {
+        notifyContextMenus();
+      }
+    }
+  },
+
   async reorderTab(tabGroupId, tabId, targetTabId) {
     const mutation = await storage.stateMutex.run(async () => {
       const state = await storage.getState();

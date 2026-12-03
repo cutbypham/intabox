@@ -1,4 +1,4 @@
-import { compareTabGroups, normalizeUrl } from '@/shared/url.ts';
+import { normalizeUrl } from '@/shared/url.ts';
 import type { ExtensionState, Settings, TabGroup } from '@/shared/types.ts';
 import { AsyncMutex } from './mutex.ts';
 
@@ -34,12 +34,6 @@ function sanitizeStateInPlace(state: ExtensionState): boolean {
   const beforeCount = state.tabGroups.length;
   state.tabGroups = state.tabGroups.filter(g => Array.isArray(g.tabsMeta) && g.tabsMeta.length > 0);
   if (state.tabGroups.length !== beforeCount) {
-    changed = true;
-  }
-
-  const sorted = [...state.tabGroups].sort(compareTabGroups);
-  if (!sorted.every((group, idx) => group === state.tabGroups[idx])) {
-    state.tabGroups = sorted;
     changed = true;
   }
 

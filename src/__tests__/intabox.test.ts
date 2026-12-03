@@ -283,4 +283,40 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     expect(res3).toEqual({ movedCount: 0, skippedLockedCount: 1 });
     expect(chrome.storage.local.set).not.toHaveBeenCalled();
   });
+
+  test('reorderTabGroup: moves groups to top, middle, or bottom and persists order across reload', async () => {
+    await coreApi.importUrls('https://g1.com | G1\n\nhttps://g2.com | G2\n\nhttps://g3.com | G3');
+    let state = await coreApi.getState();
+    const [g1, g2, g3] = state.tabGroups;
+
+    // Move bottom group (g3) to top (before g1)
+    vi.mocked(chrome.storage.local.set).mockClear();
+    await coreApi.reorderTabGroup(g3.id, g1.id, 'before');
+    expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
+    state = await coreApi.getState();
+    expect(state.tabGroups.map(g => g.id)).toEqual([g3.id, g1.id, g2.id]);
+
+    // Move top group (g3) after g1 (to middle)
+    await coreApi.reorderTabGroup(g3.id, g1.id, 'after');
+    state = await coreApi.getState();
+    expect(state.tabGroups.map(g => g.id)).toEqual([g1.id, g3.id, g2.id]);
+
+    // No-op move (g3 already after g1) does not write storage
+    vi.mocked(chrome.storage.local.set).mockClear();
+    await coreApi.reorderTabGroup(g3.id, g1.id, 'after');
+    expect(chrome.storage.local.set).not.toHaveBeenCalled();
+
+    // Order persists across storage rehydration
+    storage.resetCache();
+    state = await coreApi.getState();
+    expect(state.tabGroups.map(g => g.id)).toEqual([g1.id, g3.id, g2.id]);
+
+    // Locked group cannot be reordered
+    await coreApi.updateTabGroup(g2.id, { locked: true });
+    vi.mocked(chrome.storage.local.set).mockClear();
+    await coreApi.reorderTabGroup(g2.id, g1.id, 'before');
+    expect(chrome.storage.local.set).not.toHaveBeenCalled();
+    state = await coreApi.getState();
+    expect(state.tabGroups.map(g => g.id)).toEqual([g1.id, g3.id, g2.id]);
+  });
 });

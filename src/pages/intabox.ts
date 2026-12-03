@@ -463,6 +463,8 @@ interface GroupViewCallbacks {
     headerOnly: boolean,
   ) => Promise<void>;
   onMergeSelectionHere: (targetGroupId: string) => Promise<void>;
+  canReorderGroup: (draggedGroupId: string, targetGroupId: string, position: 'before' | 'after') => boolean;
+  onReorderGroup: (draggedGroupId: string, targetGroupId: string, position: 'before' | 'after') => Promise<void>;
 }
 
 class TabItemView {
@@ -913,6 +915,35 @@ class TabGroupView {
       onDragEnd: () => callbacks.onDragEnd(),
     });
 
+    const beforeReorderZone = document.createElement('div');
+    beforeReorderZone.className = 'group-reorder-drop-zone group-reorder-drop-zone--before';
+    const afterReorderZone = document.createElement('div');
+    afterReorderZone.className = 'group-reorder-drop-zone group-reorder-drop-zone--after';
+
+    dragController.registerDropZone({
+      element: beforeReorderZone,
+      highlightEl: beforeReorderZone,
+      canAccept: payload =>
+        Boolean(payload.draggedGroupId && callbacks.canReorderGroup(payload.draggedGroupId, this.groupId, 'before')),
+      onDrop: async payload => {
+        if (payload.draggedGroupId) {
+          await callbacks.onReorderGroup(payload.draggedGroupId, this.groupId, 'before');
+        }
+      },
+    });
+
+    dragController.registerDropZone({
+      element: afterReorderZone,
+      highlightEl: afterReorderZone,
+      canAccept: payload =>
+        Boolean(payload.draggedGroupId && callbacks.canReorderGroup(payload.draggedGroupId, this.groupId, 'after')),
+      onDrop: async payload => {
+        if (payload.draggedGroupId) {
+          await callbacks.onReorderGroup(payload.draggedGroupId, this.groupId, 'after');
+        }
+      },
+    });
+
     dragController.registerDropZone({
       element: header,
       highlightEl: groupDiv,
@@ -938,13 +969,13 @@ class TabGroupView {
     dragController.registerDropZone({
       element: trailingDropZone,
       indicatorEl: trailingIndicator,
-      canAccept: () => !this.locked,
+      canAccept: payload => !this.locked && !payload.draggedGroupId,
       onDrop: async payload => {
         await callbacks.onMergeDrop(this.groupId, undefined, payload, false);
       },
     });
 
-    groupDiv.append(header, this.tabListEl, trailingDropZone);
+    groupDiv.append(beforeReorderZone, header, this.tabListEl, trailingDropZone, afterReorderZone);
 
     const fragment = document.createDocumentFragment();
     for (const tabMeta of group.tabsMeta) {
@@ -1377,6 +1408,10 @@ class IntaboxPageApp {
       onMergeDrop: (targetGroupId, targetTabId, payload, headerOnly) =>
         this.handleMergeDrop(targetGroupId, targetTabId, payload, headerOnly),
       onMergeSelectionHere: targetGroupId => this.handleMergeSelectionHere(targetGroupId),
+      canReorderGroup: (draggedGroupId, targetGroupId, position) =>
+        this.canReorderGroup(draggedGroupId, targetGroupId, position),
+      onReorderGroup: (draggedGroupId, targetGroupId, position) =>
+        this.handleReorderGroup(draggedGroupId, targetGroupId, position),
     });
   }
 
@@ -1439,11 +1474,16 @@ class IntaboxPageApp {
     if (hasSelectedInGroup) {
       const unlocked = this.buildUnlockedSelectionPayload();
       if (unlocked.totalCount > 0) {
+        const isSingleWholeGroup =
+          unlocked.sourceGroupIds.size === 1 &&
+          unlocked.sourceGroupIds.has(groupId) &&
+          unlocked.totalCount === groupTabIds.length;
         return {
           selection: unlocked.selection,
           totalCount: unlocked.totalCount,
           sourceGroupIds: unlocked.sourceGroupIds,
           draggedTabIds: unlocked.draggedTabIds,
+          draggedGroupId: isSingleWholeGroup ? groupId : undefined,
         };
       }
     }
@@ -1454,6 +1494,7 @@ class IntaboxPageApp {
       totalCount: groupTabIds.length,
       sourceGroupIds: new Set([groupId]),
       draggedTabIds: new Set(groupTabIds),
+      draggedGroupId: groupId,
     };
   }
 
@@ -1482,6 +1523,25 @@ class IntaboxPageApp {
       el.classList.remove('is-dragging-source');
     }
     this.draggingElements = [];
+  }
+
+  private canReorderGroup(draggedGroupId: string, targetGroupId: string, position: 'before' | 'after'): boolean {
+    const views = this.getOrderedGroupViews();
+    const fromIdx = views.findIndex(v => v.groupId === draggedGroupId);
+    const targetIdx = views.findIndex(v => v.groupId === targetGroupId);
+    if (fromIdx === -1 || targetIdx === -1 || fromIdx === targetIdx) return false;
+    if (position === 'before' && fromIdx === targetIdx - 1) return false;
+    if (position === 'after' && fromIdx === targetIdx + 1) return false;
+    return true;
+  }
+
+  private async handleReorderGroup(
+    draggedGroupId: string,
+    targetGroupId: string,
+    position: 'before' | 'after',
+  ): Promise<void> {
+    await callCore('reorderTabGroup', draggedGroupId, targetGroupId, position);
+    this.selection.clear();
   }
 
   private async handleMergeDrop(
@@ -1556,6 +1616,7 @@ class IntaboxPageApp {
       highlightEl: newGroupDropEl,
       fixed: true,
       canAccept: payload => {
+        if (payload.draggedGroupId) return false;
         const firstUnlocked = this.getOrderedGroupViews().find(v => !v.locked);
         if (
           payload.sourceGroupIds.size === 1 &&
@@ -1684,6 +1745,12 @@ class IntaboxPageApp {
         if (mutation.locked !== undefined) view.setLocked(mutation.locked);
         if (mutation.groupType !== undefined) view.setGroupType(mutation.groupType);
         if (mutation.newIndex !== undefined) view.moveToIndex(mutation.newIndex);
+        break;
+      }
+
+      case 'reorderTabGroup': {
+        const view = this.groupViews.get(mutation.tabGroupId);
+        view?.moveToIndex(mutation.newIndex);
         break;
       }
 
