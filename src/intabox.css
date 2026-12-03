@@ -547,7 +547,7 @@ body.is-dragging-group .group-reorder-drop-zone {
 .undo-toast {
   position: fixed;
   top: 20px;
-  left: 170px;
+  left: 264px;
   z-index: 99999;
   display: flex;
   align-items: center;
@@ -656,4 +656,104 @@ body.is-dragging-group .group-reorder-drop-zone {
   40% {
     transform: scale(1);
   }
+}
+
+.tab.is-search-hidden {
+  display: none !important;
+}
+
+.top-search-wrap {
+  position: absolute;
+  top: 27px;
+  left: 162px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 20;
+}
+
+.top-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-color-weak);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.top-search-btn:hover {
+  color: var(--text-color-em);
+  background-color: var(--surface-hover);
+}
+
+.top-search-wrap.is-open .top-search-btn {
+  display: none;
+}
+
+.top-search-input-wrap {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 12px;
+  border: none;
+  border-radius: 999px;
+  background-color: var(--surface-hover);
+  color: var(--text-color);
+}
+
+.top-search-wrap.is-open .top-search-input-wrap {
+  display: inline-flex;
+}
+
+.top-search-input {
+  width: 240px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 0;
+}
+
+.top-search-input::placeholder {
+  color: var(--text-color-weak);
+}
+
+.top-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-color-weak);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.top-search-clear:hover {
+  color: var(--text-color-em);
+}
+
+.search-empty-msg {
+  padding: 28px 36px;
+  color: var(--text-color-weak);
+  font-size: 14px;
+  display: none;
+}
+
+mark.search-highlight {
+  background-color: rgba(250, 204, 21, 0.42);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
 }

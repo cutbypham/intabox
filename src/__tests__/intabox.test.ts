@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { coreApi } from '@/background/core.ts';
+import { fuzzyMatch, fuzzyMatchAny, getFuzzyMatchIndices, getFuzzyMatchScore } from '@/shared/search.ts';
 import {
   rebuildContextMenus,
   refreshContextMenuStates,
@@ -489,5 +490,22 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     expect(state.tabGroups[1].groupType).toBe('tabGroup');
     expect(state.tabGroups[1].tabsMeta.map(t => t.url)).toEqual(['https://grouped-a.com', 'https://grouped-b.com']);
     expect(chrome.tabs.remove).toHaveBeenCalledWith([1, 2, 3]);
+  });
+
+  test('fuzzyMatch and fuzzyMatchAny match group names, tab titles, and URLs', () => {
+    expect(fuzzyMatch('cgta', 'cinema guys travel asia')).toBe(true);
+    expect(fuzzyMatch('ytb', 'YouTube')).toBe(true);
+    expect(fuzzyMatch('xyz', 'cinema guys travel asia')).toBe(false);
+
+    expect(fuzzyMatchAny('asia bangkok', ['cinema guys travel asia', '24 hours in bangkok', 'https://youtube.com'])).toBe(true);
+    expect(fuzzyMatchAny('ytb ep2', ['cinema guys travel asia', 'EP. 2 - YouTube', 'https://youtube.com/watch?v=123'])).toBe(true);
+    expect(fuzzyMatchAny('vimeo', ['cinema guys travel asia', 'EP. 2 - YouTube', 'https://youtube.com/watch?v=123'])).toBe(false);
+
+    expect(getFuzzyMatchIndices('asia', 'cinema guys travel asia')).toEqual([19, 20, 21, 22]);
+    expect(getFuzzyMatchIndices('cgta', 'cinema guys travel asia')).toEqual([0, 7, 12, 14]);
+
+    // Exact / contiguous / word-start matches rank higher than sparse subsequence matches
+    expect(getFuzzyMatchScore('asia', 'asia')).toBeGreaterThan(getFuzzyMatchScore('asia', 'travel asia'));
+    expect(getFuzzyMatchScore('asia', 'travel asia')).toBeGreaterThan(getFuzzyMatchScore('asia', 'a s i a'));
   });
 });

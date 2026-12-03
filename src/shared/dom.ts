@@ -1,7 +1,7 @@
 import { APP_NAME } from './constants.ts';
 import type { TabSelectionGroup } from './types.ts';
 
-export type SvgIconName = 'inbox' | 'star' | 'lock' | 'tabGroup' | 'close' | 'chevronRight' | 'chevronDown';
+export type SvgIconName = 'inbox' | 'star' | 'lock' | 'tabGroup' | 'close' | 'chevronRight' | 'chevronDown' | 'search';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -71,6 +71,15 @@ export function createSvgIcon(name: SvgIconName, sizePx = 16): SVGSVGElement {
     case 'chevronDown':
       addPath('m6 9 6 6 6-6');
       break;
+    case 'search': {
+      const circle = document.createElementNS(SVG_NS, 'circle');
+      circle.setAttribute('cx', '11');
+      circle.setAttribute('cy', '11');
+      circle.setAttribute('r', '8');
+      svg.appendChild(circle);
+      addPath('m21 21-4.3-4.3');
+      break;
+    }
   }
 
   return svg;

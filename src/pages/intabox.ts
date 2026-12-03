@@ -19,6 +19,7 @@ import {
   measureTextWidth,
 } from '@/shared/dom.ts';
 import { callCore, onStateChange } from '@/shared/rpc.ts';
+import { getBestFuzzyScore, getFuzzyMatchIndices, getFuzzyMatchScore } from '@/shared/search.ts';
 import type {
   CollapseLongGroupsSetting,
   StateMutation,
@@ -36,6 +37,42 @@ let cachedCollapseLongGroups: CollapseLongGroupsSetting = 'collapse';
 
 function formatGroupTabCount(count: number): string {
   return count === 1 ? '1 tab' : `${count} tabs`;
+}
+
+function renderHighlightedText(el: HTMLElement, text: string, query: string): void {
+  const indices = getFuzzyMatchIndices(query, text);
+  if (indices.length === 0) {
+    el.textContent = text;
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  let cursor = 0;
+  let i = 0;
+
+  while (i < indices.length) {
+    const start = indices[i];
+    if (start > cursor) {
+      fragment.appendChild(document.createTextNode(text.slice(cursor, start)));
+    }
+    let end = start + 1;
+    while (i + 1 < indices.length && indices[i + 1] === end) {
+      i++;
+      end++;
+    }
+    const mark = document.createElement('mark');
+    mark.className = 'search-highlight';
+    mark.textContent = text.slice(start, end);
+    fragment.appendChild(mark);
+    cursor = end;
+    i++;
+  }
+
+  if (cursor < text.length) {
+    fragment.appendChild(document.createTextNode(text.slice(cursor)));
+  }
+
+  el.replaceChildren(fragment);
 }
 
 function hasWindowModifier(event: MouseEvent): boolean {
@@ -192,6 +229,11 @@ class InlineEditableTitle {
       void onSave(this.value);
     }
   }
+
+  setSearchHighlight(query: string): void {
+    if (this.editing || this.value === '') return;
+    renderHighlightedText(this.textEl, this.value, query);
+  }
 }
 
 class SelectionManager {
@@ -306,7 +348,7 @@ class MarqueeSelector {
     if (!(target instanceof Element)) return false;
     return Boolean(
       target.closest(
-        'input, textarea, button, select, a, img, .clickable, .tab.is-selected, .tabGroup.is-group-selected, .tabGroup:not(.group-locked) .tabGroupHeader, .tabGroupTitleText, .selection-bar, #settingsDiv',
+        'input, textarea, button, select, a, img, .clickable, .tab.is-selected, .tabGroup.is-group-selected, .tabGroup:not(.group-locked) .tabGroupHeader, .tabGroupTitleText, .selection-bar, #settingsDiv, .top-search-wrap',
       ),
     );
   }
@@ -485,12 +527,17 @@ class TabItemView {
   readonly rowEl: HTMLDivElement;
   readonly tabId: string;
   readonly checkboxEl: HTMLInputElement;
+  readonly linkEl: HTMLAnchorElement;
+  readonly title: string;
+  readonly url: string;
 
   constructor(tabMeta: TabMeta, groupView: TabGroupView, callbacks: GroupViewCallbacks) {
     this.tabId = tabMeta.id;
 
     const cleanTitle = trimWhitespace(sanitizeTitle(tabMeta.title)) || 'Untitled';
     const normalized = normalizeUrl(tabMeta.url);
+    this.title = cleanTitle;
+    this.url = normalized;
     const href = toRestorableUrl(normalized, cachedUsePlaceholder);
 
     const row = document.createElement('div');
@@ -568,6 +615,7 @@ class TabItemView {
     link.style.textDecoration = 'none';
     link.textContent = cleanTitle;
     link.href = href;
+    this.linkEl = link;
     link.onclick = event => {
       event.preventDefault();
       const modifierHeld = hasWindowModifier(event);
@@ -643,6 +691,10 @@ class TabItemView {
     if (contentEl) {
       contentEl.classList.toggle('tab-locked', locked);
     }
+  }
+
+  setSearchHighlight(query: string): void {
+    renderHighlightedText(this.linkEl, this.title, query);
   }
 }
 
@@ -1123,6 +1175,81 @@ class TabGroupView {
     this.div.remove();
   }
 
+  private isSearching = false;
+  private preSearchTabOrder: string[] | null = null;
+
+  applySearchFilter(query: string): number {
+    const trimmed = query.trim();
+    this.isSearching = trimmed.length > 0;
+
+    if (!this.isSearching) {
+      this.div.style.display = '';
+      this.titleEditor.setSearchHighlight('');
+      if (this.preSearchTabOrder) {
+        const orderIndex = new Map(this.preSearchTabOrder.map((id, idx) => [id, idx]));
+        const restored = Array.from(this.tabs.values()).sort(
+          (a, b) => (orderIndex.get(a.tabId) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.tabId) ?? Number.MAX_SAFE_INTEGER),
+        );
+        for (const tabView of restored) {
+          this.tabListEl.appendChild(tabView.rowEl);
+        }
+        this.preSearchTabOrder = null;
+      }
+      for (const tabView of this.tabs.values()) {
+        tabView.rowEl.classList.remove('is-search-hidden');
+        tabView.setSearchHighlight('');
+      }
+      this.updateCollapseState();
+      return 0;
+    }
+
+    if (this.preSearchTabOrder === null) {
+      this.preSearchTabOrder = this.getOrderedTabIds();
+    }
+
+    const groupNameScore = this.label ? getFuzzyMatchScore(trimmed, this.label) : -1;
+    const groupNameMatches = groupNameScore >= 0;
+    this.titleEditor.setSearchHighlight(groupNameMatches ? trimmed : '');
+
+    let bestTabScore = -1;
+    const scoredTabs: Array<{ tabView: TabItemView; score: number; visible: boolean }> = [];
+
+    for (const tabId of this.getOrderedTabIds()) {
+      const tabView = this.tabs.get(tabId);
+      if (!tabView) continue;
+
+      const titleOrUrlScore = getBestFuzzyScore(trimmed, [tabView.title, tabView.url]);
+      const combinedScore =
+        titleOrUrlScore >= 0
+          ? titleOrUrlScore + (groupNameMatches ? groupNameScore : 0)
+          : groupNameMatches
+            ? groupNameScore
+            : getBestFuzzyScore(trimmed, [this.label, tabView.title, tabView.url]);
+
+      const visible = combinedScore >= 0;
+      tabView.rowEl.classList.toggle('is-search-hidden', !visible);
+      tabView.setSearchHighlight(visible ? trimmed : '');
+      if (visible && combinedScore > bestTabScore) {
+        bestTabScore = combinedScore;
+      }
+      scoredTabs.push({ tabView, score: combinedScore, visible });
+    }
+
+    scoredTabs.sort((a, b) => {
+      if (a.visible !== b.visible) return a.visible ? -1 : 1;
+      return b.score - a.score;
+    });
+    for (const item of scoredTabs) {
+      this.tabListEl.appendChild(item.tabView.rowEl);
+    }
+
+    const groupScore = Math.max(groupNameScore, bestTabScore);
+    const groupVisible = scoredTabs.some(item => item.visible);
+    this.div.style.display = groupVisible ? '' : 'none';
+    this.updateCollapseState();
+    return groupVisible ? groupScore : -1;
+  }
+
   refreshCount(): void {
     this.countEl.textContent = formatGroupTabCount(this.tabs.size);
     this.updateCollapseState();
@@ -1133,7 +1260,9 @@ class TabGroupView {
       this.expanded = false;
     }
     const isCollapsible =
-      cachedCollapseLongGroups === 'collapse' && this.tabs.size > LONG_GROUP_COLLAPSE_THRESHOLD;
+      !this.isSearching &&
+      cachedCollapseLongGroups === 'collapse' &&
+      this.tabs.size > LONG_GROUP_COLLAPSE_THRESHOLD;
     const isCollapsed = isCollapsible && !this.expanded;
 
     this.div.classList.toggle('is-collapsed', isCollapsed);
@@ -1160,6 +1289,9 @@ class IntaboxPageApp {
   private initialized = false;
   private tabGroupsContainer!: HTMLDivElement;
   private emptyMsgEl!: HTMLDivElement;
+  private searchEmptyEl!: HTMLDivElement;
+  private searchQuery = '';
+  private preSearchGroupOrder: string[] | null = null;
   private selectionBarEl!: HTMLDivElement;
   private selectionCountEl!: HTMLSpanElement;
   private undoToastEl!: HTMLDivElement;
@@ -1274,9 +1406,14 @@ class IntaboxPageApp {
   private getVisibleTabRows(): Array<{ tabId: string; rowEl: HTMLElement }> {
     const rows: Array<{ tabId: string; rowEl: HTMLElement }> = [];
     for (const group of this.getOrderedGroupViews()) {
+      if (group.div.style.display === 'none') continue;
       for (const tabId of group.getOrderedTabIds()) {
         const view = group.tabs.get(tabId);
-        if (view && !view.rowEl.classList.contains('is-collapsed-hidden')) {
+        if (
+          view &&
+          !view.rowEl.classList.contains('is-collapsed-hidden') &&
+          !view.rowEl.classList.contains('is-search-hidden')
+        ) {
           rows.push({ tabId, rowEl: view.rowEl });
         }
       }
@@ -1747,6 +1884,7 @@ class IntaboxPageApp {
     contentArea.style.paddingLeft = '0px';
 
     const logo = createTopLeftLogo();
+    const searchWrap = this.createTopSearchControl();
     const headerEl = createPageHeader('');
     headerEl.style.minHeight = '22px';
 
@@ -1798,9 +1936,134 @@ class IntaboxPageApp {
     this.emptyMsgEl.textContent =
       'When you have multiple tabs open, click the Intabox icon on your browser toolbar and your open tabs will appear here. (Alt+A)';
 
-    contentArea.append(logo, headerEl, this.emptyMsgEl, this.tabGroupsContainer);
+    this.searchEmptyEl = document.createElement('div');
+    this.searchEmptyEl.className = 'search-empty-msg';
+    this.searchEmptyEl.textContent = 'No matching groups, tabs, or URLs found.';
+
+    contentArea.append(logo, searchWrap, headerEl, this.emptyMsgEl, this.searchEmptyEl, this.tabGroupsContainer);
     document.getElementById('loadingSpinner')?.remove();
     this.updateTotals();
+  }
+
+  private createTopSearchControl(): HTMLDivElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'top-search-wrap';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'top-search-btn';
+    openBtn.title = 'Fuzzy search groups, tabs, and URLs';
+    openBtn.append(createSvgIcon('search', 14), document.createTextNode('Search'));
+
+    const inputWrap = document.createElement('div');
+    inputWrap.className = 'top-search-input-wrap';
+
+    const searchIcon = createSvgIcon('search', 14);
+    searchIcon.style.color = 'var(--text-color-weak)';
+    searchIcon.style.flexShrink = '0';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'top-search-input';
+    input.placeholder = 'Search groups, tabs, URLs...';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'top-search-clear';
+    clearBtn.title = 'Clear search';
+    clearBtn.appendChild(createSvgIcon('close', 14));
+
+    const openSearch = () => {
+      this.hideUndoToast();
+      wrap.classList.add('is-open');
+      input.focus();
+      input.select();
+    };
+
+    const closeAndClear = () => {
+      input.value = '';
+      this.searchQuery = '';
+      wrap.classList.remove('is-open');
+      this.applySearchFilter();
+    };
+
+    openBtn.onclick = openSearch;
+
+    input.oninput = () => {
+      this.searchQuery = input.value;
+      this.applySearchFilter();
+    };
+
+    input.onkeydown = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeAndClear();
+        input.blur();
+      }
+    };
+
+    input.onblur = () => {
+      if (!input.value.trim()) {
+        wrap.classList.remove('is-open');
+      }
+    };
+
+    clearBtn.onmousedown = event => {
+      event.preventDefault();
+    };
+    clearBtn.onclick = () => {
+      closeAndClear();
+    };
+
+    inputWrap.append(searchIcon, input, clearBtn);
+    wrap.append(openBtn, inputWrap);
+    return wrap;
+  }
+
+  private applySearchFilter(): void {
+    const isSearching = this.searchQuery.trim().length > 0;
+    if (!isSearching) {
+      if (this.preSearchGroupOrder) {
+        const orderIndex = new Map(this.preSearchGroupOrder.map((id, idx) => [id, idx]));
+        const restored = Array.from(this.groupViews.values()).sort(
+          (a, b) => (orderIndex.get(a.groupId) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.groupId) ?? Number.MAX_SAFE_INTEGER),
+        );
+        for (const view of restored) {
+          this.tabGroupsContainer.appendChild(view.div);
+        }
+        this.preSearchGroupOrder = null;
+      }
+      for (const view of this.groupViews.values()) {
+        view.applySearchFilter('');
+      }
+      if (this.searchEmptyEl) {
+        this.searchEmptyEl.style.display = 'none';
+      }
+      return;
+    }
+
+    if (this.preSearchGroupOrder === null) {
+      this.preSearchGroupOrder = this.getOrderedGroupViews().map(v => v.groupId);
+    }
+
+    const scoredGroups: Array<{ view: TabGroupView; score: number }> = [];
+    let visibleGroups = 0;
+    for (const view of this.getOrderedGroupViews()) {
+      const score = view.applySearchFilter(this.searchQuery);
+      if (score >= 0) visibleGroups++;
+      scoredGroups.push({ view, score });
+    }
+
+    scoredGroups.sort((a, b) => b.score - a.score);
+    for (const item of scoredGroups) {
+      this.tabGroupsContainer.appendChild(item.view.div);
+    }
+
+    if (this.searchEmptyEl) {
+      this.searchEmptyEl.style.display = visibleGroups === 0 && this.groupViews.size > 0 ? 'block' : 'none';
+    }
   }
 
   private updateTotals(): void {
@@ -1814,6 +2077,9 @@ class IntaboxPageApp {
     }
     this.emptyMsgEl.style.display = total === 0 ? 'block' : 'none';
     this.selection.pruneTo(validIds);
+    if (this.searchQuery.trim().length > 0) {
+      this.applySearchFilter();
+    }
   }
 
   private applyMutation(mutation: StateMutation): void {
