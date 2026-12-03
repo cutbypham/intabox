@@ -17,6 +17,15 @@ A minimal tab inbox for Chrome. Because you are definitely going to read those 1
 
 ## Setup
 
+### From GitHub Releases (recommended)
+
+1. Download the latest `intabox-<version>.zip` from [Releases](https://github.com/cutbypham/intabox/releases/latest) and unzip it.
+2. Open `chrome://extensions/`
+3. Turn on **Developer mode**
+4. Click **Load unpacked** and select the unzipped folder
+
+### Build from source
+
 ```bash
 pnpm install
 pnpm run build
