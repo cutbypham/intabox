@@ -1,55 +1,57 @@
 import { callCore } from '@/shared/rpc.ts';
 
 const COLLAPSE_THRESHOLD = 10;
+const COLLAPSED_VISIBLE_TABS = 5;
 
 async function initLongGroupCollapse(): Promise<void> {
   const collapseLongGroups = (await callCore('getSetting', 'collapseLongGroups')) !== 'false';
   if (!collapseLongGroups) return;
 
   const setupGroup = (group: Element): void => {
-    if (group.querySelector('.collapse-group-toggle')) return;
-
     const header = group.querySelector<HTMLElement>('.tabGroupHeader');
     const tabList = group.querySelector<HTMLElement>('.tabList');
     const trailingDropZone = tabList?.nextElementSibling as HTMLElement | null;
     if (!header || !tabList || !trailingDropZone) return;
 
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'collapse-group-toggle';
-    toggle.style.marginLeft = '12px';
-    toggle.style.padding = '2px 6px';
-    toggle.style.border = '1px solid var(--border-color)';
-    toggle.style.borderRadius = '4px';
-    toggle.style.background = 'transparent';
-    toggle.style.color = 'var(--text-color-weak)';
-    toggle.style.font = 'inherit';
-    toggle.style.fontSize = '12px';
+    let toggle = group.querySelector<HTMLButtonElement>('.collapse-group-toggle');
+    if (!toggle) {
+      toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'collapse-group-toggle';
+      toggle.style.marginLeft = '12px';
+      toggle.style.padding = '2px 6px';
+      toggle.style.border = '1px solid var(--border-color)';
+      toggle.style.borderRadius = '4px';
+      toggle.style.background = 'transparent';
+      toggle.style.color = 'var(--text-color-weak)';
+      toggle.style.font = 'inherit';
+      toggle.style.fontSize = '12px';
+      header.appendChild(toggle);
 
-    const setCollapsed = (collapsed: boolean): void => {
-      tabList.style.display = collapsed ? 'none' : '';
-      trailingDropZone.style.display = collapsed ? 'none' : '';
-      toggle.textContent = collapsed ? 'Show tabs' : 'Hide tabs';
-      toggle.setAttribute('aria-expanded', String(!collapsed));
-      toggle.setAttribute('aria-label', collapsed ? 'Show tabs in this group' : 'Hide tabs in this group');
-      group.setAttribute('data-collapse-processed', 'true');
-    };
-
-    toggle.addEventListener('click', event => {
-      event.stopPropagation();
-      setCollapsed(toggle.getAttribute('aria-expanded') === 'true');
-    });
-    header.appendChild(toggle);
-
-    const tabCount = tabList.querySelectorAll('.tab').length;
-    if (tabCount > COLLAPSE_THRESHOLD && group.getAttribute('data-collapse-processed') !== 'true') {
-      setCollapsed(true);
-    } else {
-      setCollapsed(false);
-      if (tabCount <= COLLAPSE_THRESHOLD) {
-        group.removeAttribute('data-collapse-processed');
-      }
+      toggle.addEventListener('click', event => {
+        event.stopPropagation();
+        const nextCollapsed = toggle!.getAttribute('aria-expanded') === 'true';
+        group.setAttribute('data-collapse-manual', nextCollapsed ? 'collapsed' : 'expanded');
+        setupGroup(group);
+      });
     }
+
+    const rows = Array.from(tabList.querySelectorAll<HTMLElement>(':scope > .tab'));
+    const manuallySetState = group.getAttribute('data-collapse-manual');
+    const collapsed = manuallySetState
+      ? manuallySetState === 'collapsed'
+      : rows.length > COLLAPSE_THRESHOLD;
+
+    rows.forEach((row, index) => {
+      row.style.display = collapsed && index >= COLLAPSED_VISIBLE_TABS ? 'none' : 'table-row';
+    });
+    trailingDropZone.style.display = collapsed ? 'none' : '';
+
+    const hiddenCount = Math.max(0, rows.length - COLLAPSED_VISIBLE_TABS);
+    toggle.style.display = rows.length > COLLAPSED_VISIBLE_TABS ? '' : 'none';
+    toggle.textContent = collapsed ? `Show all (${hiddenCount} more)` : 'Show less';
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', collapsed ? `Show all ${rows.length} tabs in this group` : 'Show fewer tabs in this group');
   };
 
   const scanGroups = (): void => {

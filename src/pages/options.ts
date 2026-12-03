@@ -187,7 +187,7 @@ async function initOptions(): Promise<void> {
         {
           settingValue: 'true',
           title: 'Collapse groups with more than 10 tabs by default',
-          description: 'Use the Show tabs button on a group to expand it.',
+          description: 'Show the first 5 tabs, then use Show all to expand the group.',
         },
         { settingValue: 'false', title: 'Keep all groups expanded' },
       ],
