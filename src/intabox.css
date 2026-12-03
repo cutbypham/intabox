@@ -702,7 +702,7 @@ body.is-dragging-group .group-reorder-drop-zone {
   align-items: center;
   gap: 6px;
   height: 30px;
-  padding: 0 8px 0 12px;
+  padding: 0 12px;
   border: none;
   border-radius: 999px;
   background-color: var(--surface-hover);
@@ -726,22 +726,6 @@ body.is-dragging-group .group-reorder-drop-zone {
 
 .top-search-input::placeholder {
   color: var(--text-color-weak);
-}
-
-.top-search-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  color: var(--text-color-weak);
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 4px;
-}
-
-.top-search-clear:hover {
-  color: var(--text-color-em);
 }
 
 .search-empty-msg {

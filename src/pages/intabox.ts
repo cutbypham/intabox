@@ -1981,12 +1981,6 @@ class IntaboxPageApp {
     input.autocomplete = 'off';
     input.spellcheck = false;
 
-    const clearBtn = document.createElement('button');
-    clearBtn.type = 'button';
-    clearBtn.className = 'top-search-clear';
-    clearBtn.title = 'Clear search';
-    clearBtn.appendChild(createSvgIcon('close', 14));
-
     const openSearch = () => {
       this.hideUndoToast();
       wrap.classList.add('is-open');
@@ -2032,14 +2026,7 @@ class IntaboxPageApp {
       }
     };
 
-    clearBtn.onmousedown = event => {
-      event.preventDefault();
-    };
-    clearBtn.onclick = () => {
-      closeAndClear();
-    };
-
-    inputWrap.append(searchIcon, input, clearBtn);
+    inputWrap.append(searchIcon, input);
     wrap.append(openBtn, inputWrap);
     return wrap;
   }
