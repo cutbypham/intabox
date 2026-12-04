@@ -4,8 +4,15 @@ import type { TabSelectionGroup } from './types.ts';
 export type SvgIconName = 'inbox' | 'star' | 'lock' | 'tabGroup' | 'close' | 'chevronRight' | 'chevronDown' | 'search';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const svgIconCache = new Map<string, SVGSVGElement>();
 
 export function createSvgIcon(name: SvgIconName, sizePx = 16): SVGSVGElement {
+  const cacheKey = `${name}:${sizePx}`;
+  const cached = svgIconCache.get(cacheKey);
+  if (cached) {
+    return cached.cloneNode(true) as SVGSVGElement;
+  }
+
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', String(sizePx));
   svg.setAttribute('height', String(sizePx));
@@ -82,7 +89,8 @@ export function createSvgIcon(name: SvgIconName, sizePx = 16): SVGSVGElement {
     }
   }
 
-  return svg;
+  svgIconCache.set(cacheKey, svg);
+  return svg.cloneNode(true) as SVGSVGElement;
 }
 
 export function clearChildren(target: string | HTMLElement | null): void {
@@ -331,6 +339,7 @@ export class DragController {
   private ghostContainer: HTMLDivElement | null = null;
   private activeDropZone: DropZone | null = null;
   private dropZones: DropZone[] = [];
+  private activeDropZones: DropZone[] = [];
   private dragWidth = 0;
   private dragHeight = 0;
   private rafId: number | null = null;
@@ -423,9 +432,17 @@ export class DragController {
             document.body.classList.add('is-dragging-group');
           }
 
+          const activeZones: DropZone[] = [];
+          const scrollX = window.scrollX;
+          const scrollY = window.scrollY;
           for (const zone of this.dropZones) {
             if (zone.element.isConnected && (!zone.canAccept || zone.canAccept(nextPayload))) {
               const rect = zone.element.getBoundingClientRect();
+              if (rect.width === 0 && rect.height === 0) {
+                zone.pageRect = undefined;
+                zone.viewportRect = undefined;
+                continue;
+              }
               if (zone.fixed) {
                 zone.viewportRect = {
                   left: rect.left,
@@ -436,18 +453,20 @@ export class DragController {
                 zone.pageRect = undefined;
               } else {
                 zone.pageRect = {
-                  left: rect.left + window.scrollX,
-                  top: rect.top + window.scrollY,
-                  right: rect.right + window.scrollX,
-                  bottom: rect.bottom + window.scrollY,
+                  left: rect.left + scrollX,
+                  top: rect.top + scrollY,
+                  right: rect.right + scrollX,
+                  bottom: rect.bottom + scrollY,
                 };
                 zone.viewportRect = undefined;
               }
+              activeZones.push(zone);
             } else {
               zone.pageRect = undefined;
               zone.viewportRect = undefined;
             }
           }
+          this.activeDropZones = activeZones;
 
           const ghostSpec = createGhost(nextPayload, startClientX, startClientY);
           this.dragWidth = ghostSpec.indicatorWidth;
@@ -513,7 +532,7 @@ export class DragController {
         const currentPayload = this.payload;
         this.activeDropZone = null;
 
-        for (const zone of this.dropZones) {
+        for (const zone of this.activeDropZones) {
           if (zone.indicatorEl) {
             zone.indicatorEl.style.display = 'none';
           }
@@ -521,6 +540,7 @@ export class DragController {
           zone.pageRect = undefined;
           zone.viewportRect = undefined;
         }
+        this.activeDropZones = [];
 
         if (this.ghostContainer) {
           this.ghostContainer.remove();
@@ -583,7 +603,7 @@ export class DragController {
     const pageY = clientY + window.scrollY;
     let matched: DropZone | null = null;
 
-    for (const zone of this.dropZones) {
+    for (const zone of this.activeDropZones) {
       if (zone.fixed) {
         const vRect = zone.viewportRect;
         if (vRect && clientX >= vRect.left && clientX <= vRect.right && clientY >= vRect.top && clientY <= vRect.bottom) {
@@ -599,7 +619,11 @@ export class DragController {
       }
     }
 
-    if (this.activeDropZone && this.activeDropZone !== matched) {
+    if (matched === this.activeDropZone) {
+      return;
+    }
+
+    if (this.activeDropZone) {
       if (this.activeDropZone.indicatorEl) {
         this.activeDropZone.indicatorEl.style.display = 'none';
       }
