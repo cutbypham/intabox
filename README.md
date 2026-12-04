@@ -2,6 +2,8 @@
 
 A minimal tab inbox for Chrome. Because you are definitely going to read those 147 open tabs later.
 
+[![Add to Chrome](https://img.shields.io/badge/Chrome_Web_Store-Add_to_Chrome-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/intabox/mmccinodlnelafdfbnmmcldgaehmogab)
+
 ![Intabox UI](docs/preview.png)
 
 ## What it does
@@ -17,7 +19,11 @@ A minimal tab inbox for Chrome. Because you are definitely going to read those 1
 
 ## Setup
 
-### From GitHub Releases (recommended)
+### Chrome Web Store (recommended)
+
+Install directly from the [Chrome Web Store](https://chromewebstore.google.com/detail/intabox/mmccinodlnelafdfbnmmcldgaehmogab).
+
+### From GitHub Releases
 
 1. Download the latest `intabox-<version>.zip` from [Releases](https://github.com/cutbypham/intabox/releases/latest) and unzip it.
 2. Open `chrome://extensions/`
