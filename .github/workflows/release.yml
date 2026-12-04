@@ -67,6 +67,7 @@ jobs:
       - name: Upload and publish to Chrome Web Store
         if: steps.check_version.outputs.exists == 'false'
         env:
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
           EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
           CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
