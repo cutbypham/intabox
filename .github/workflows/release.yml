@@ -63,3 +63,14 @@ jobs:
           TAG="${{ steps.check_version.outputs.tag }}"
           ZIP="dist/intabox-${{ steps.check_version.outputs.version }}.zip"
           gh release create "$TAG" "$ZIP" --title "$TAG" --generate-notes
+
+      - name: Upload and publish to Chrome Web Store
+        if: steps.check_version.outputs.exists == 'false'
+        env:
+          EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          ZIP="dist/intabox-${{ steps.check_version.outputs.version }}.zip"
+          npx --yes chrome-webstore-upload-cli upload --auto-publish --source "$ZIP"
