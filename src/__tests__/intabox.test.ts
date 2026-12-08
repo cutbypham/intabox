@@ -12,6 +12,7 @@ import {
   DEFAULT_SETTINGS,
   LONG_GROUP_COLLAPSE_THRESHOLD,
 } from '@/shared/constants.ts';
+import { DragController, type DragPayload } from '@/shared/dom.ts';
 import { getFaviconUrl, isNewTabUrl, isRestrictedUrl, normalizeUrl } from '@/shared/url.ts';
 import { mockLocalStorage } from '../../test-utils/vitest.setup.ts';
 
@@ -507,5 +508,111 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     // Exact / contiguous / word-start matches rank higher than sparse subsequence matches
     expect(getFuzzyMatchScore('asia', 'asia')).toBeGreaterThan(getFuzzyMatchScore('asia', 'travel asia'));
     expect(getFuzzyMatchScore('asia', 'travel asia')).toBeGreaterThan(getFuzzyMatchScore('asia', 'a s i a'));
+  });
+
+  test('DragController triggers topDropHandler when a tab link or group is dropped above the viewport', async () => {
+    const controller = new DragController();
+    const handle = document.createElement('div');
+    document.body.appendChild(handle);
+
+    const onTopStateChange = vi.fn();
+    const onTopDrop = vi.fn(async (_payload: DragPayload) => {});
+    const onInPageDrop = vi.fn(async () => {});
+
+    const dropEl = document.createElement('div');
+    dropEl.getBoundingClientRect = () => ({ left: 0, top: 20, right: 300, bottom: 80, width: 300, height: 60, x: 0, y: 20, toJSON: () => ({}) });
+    document.body.appendChild(dropEl);
+    controller.registerDropZone({ element: dropEl, fixed: true, onDrop: onInPageDrop });
+    controller.setTopDropHandler({ onTopStateChange, onTopDrop });
+
+    let activePayload: DragPayload = {
+      selection: [{ tabGroupId: 'grp-1', tabIds: ['tab-1'] }],
+      totalCount: 1,
+      sourceGroupIds: new Set(['grp-1']),
+      draggedTabIds: new Set(['tab-1']),
+      singleTab: { groupId: 'grp-1', tabId: 'tab-1' },
+    };
+
+    controller.attachDraggable({
+      handle,
+      getPayload: () => activePayload,
+      createGhost: () => ({
+        element: document.createElement('div'),
+        left: 0,
+        top: 0,
+        indicatorWidth: 100,
+        indicatorHeight: 24,
+      }),
+      isLocked: () => false,
+    });
+
+    const createPointerEvent = (type: string, clientX: number, clientY: number) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        buttons: type === 'pointerup' ? 0 : 1,
+        clientX,
+        clientY,
+      }) as unknown as PointerEvent;
+      Object.defineProperty(ev, 'pointerId', { value: 1 });
+      return ev;
+    };
+
+    // 1. Drag single tab above viewport (clientY <= 0) -> triggers onTopDrop
+    handle.dispatchEvent(createPointerEvent('pointerdown', 50, 100));
+    document.dispatchEvent(createPointerEvent('pointermove', 50, 50));
+    document.dispatchEvent(createPointerEvent('pointermove', 50, -10));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(onTopStateChange).toHaveBeenCalledWith(true, activePayload, 'top');
+    expect(document.body.classList.contains('is-dragging-to-tab-bar')).toBe(true);
+
+    document.dispatchEvent(createPointerEvent('pointerup', 50, -10));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(onTopDrop).toHaveBeenCalledTimes(1);
+    expect(onTopDrop.mock.calls[0][0]).toEqual(activePayload);
+    expect(onInPageDrop).not.toHaveBeenCalled();
+    expect(document.body.classList.contains('is-dragging-to-tab-bar')).toBe(false);
+
+    // 2. Drag group above viewport -> also triggers onTopDrop
+    onTopDrop.mockClear();
+    onTopStateChange.mockClear();
+    activePayload = {
+      selection: [{ tabGroupId: 'grp-1', tabIds: ['tab-1', 'tab-2'] }],
+      totalCount: 2,
+      sourceGroupIds: new Set(['grp-1']),
+      draggedTabIds: new Set(['tab-1', 'tab-2']),
+      draggedGroupId: 'grp-1',
+    };
+
+    handle.dispatchEvent(createPointerEvent('pointerdown', 50, 100));
+    document.dispatchEvent(createPointerEvent('pointermove', 50, 40));
+    document.dispatchEvent(createPointerEvent('pointerup', 50, -5));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(onTopDrop).toHaveBeenCalledTimes(1);
+    expect(onTopDrop.mock.calls[0][0].draggedGroupId).toBe('grp-1');
+    expect(onInPageDrop).not.toHaveBeenCalled();
+
+    // 3. Drag to left edge (clientX <= 0) for Chrome vertical tabs -> triggers onTopDrop
+    onTopDrop.mockClear();
+    onTopStateChange.mockClear();
+    handle.dispatchEvent(createPointerEvent('pointerdown', 50, 100));
+    document.dispatchEvent(createPointerEvent('pointermove', 20, 100));
+    document.dispatchEvent(createPointerEvent('pointermove', -12, 100));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(onTopStateChange).toHaveBeenCalledWith(true, activePayload, 'left');
+    expect(document.body.classList.contains('is-dragging-to-tab-bar--left')).toBe(true);
+
+    document.dispatchEvent(createPointerEvent('pointerup', -12, 100));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(onTopDrop).toHaveBeenCalledTimes(1);
+    expect(onTopDrop.mock.calls[0][0].draggedGroupId).toBe('grp-1');
+    expect(document.body.classList.contains('is-dragging-to-tab-bar--left')).toBe(false);
+
+    handle.remove();
+    dropEl.remove();
   });
 });

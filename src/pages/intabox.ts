@@ -396,7 +396,7 @@ class MarqueeSelector {
     if (!(target instanceof Element)) return false;
     return Boolean(
       target.closest(
-        'input, textarea, button, select, a, img, .clickable, .tab.is-selected, .tabGroup.is-group-selected, .tabGroup:not(.group-locked) .tabGroupHeader, .tabGroupTitleText, .selection-bar, #settingsDiv, .top-search-wrap',
+        'input, textarea, button, select, a, img, .clickable, .tab.is-selected, .tabGroup.is-group-selected, .tabGroup:not(.group-locked) .tabGroupHeader, .tabGroupTitleText, .selection-bar, #settingsDiv, .top-search-wrap, .shortcuts-modal-backdrop',
       ),
     );
   }
@@ -580,11 +580,13 @@ class TabItemView {
   readonly titleLower: string;
   readonly url: string;
   readonly urlLower: string;
+  readonly pinned: boolean;
   private selected = false;
   private hasHighlight = false;
 
   constructor(tabMeta: TabMeta, groupView: TabGroupView, callbacks: GroupViewCallbacks) {
     this.tabId = tabMeta.id;
+    this.pinned = Boolean(tabMeta.pinned);
 
     const cleanTitle = trimWhitespace(sanitizeTitle(tabMeta.title)) || 'Untitled';
     const normalized = normalizeUrl(tabMeta.url);
@@ -1391,6 +1393,8 @@ class IntaboxPageApp {
   private searchEmptyEl!: HTMLDivElement;
   private searchQuery = '';
   private searchDebounceTimer: number | null = null;
+  private openSearchControl: (() => void) | null = null;
+  private shortcutsModalEl: HTMLDivElement | null = null;
   private preSearchGroupOrder: string[] | null = null;
   private selectionBarEl!: HTMLDivElement;
   private selectionCountEl!: HTMLSpanElement;
@@ -1454,6 +1458,24 @@ class IntaboxPageApp {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.shortcutsModalEl?.classList.contains('is-open')) {
+      event.preventDefault();
+      this.closeShortcutsModal();
+      return;
+    }
+
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'f' &&
+      this.openSearchControl
+    ) {
+      event.preventDefault();
+      this.openSearchControl();
+      return;
+    }
+
     const activeEl = document.activeElement;
     const isTextEditable =
       activeEl instanceof HTMLElement &&
@@ -1762,7 +1784,134 @@ class IntaboxPageApp {
       void callCore('openTab', INTABOX_REPO_URL, false, true);
     });
 
-    settingsDiv.append(bringAll, aboutLink, importExport, optionsLink);
+    const shortcutsLink = createClickableLink('Shortcuts', 12.25, () => {
+      this.toggleShortcutsModal();
+    });
+
+    settingsDiv.append(bringAll, aboutLink, importExport, optionsLink, shortcutsLink);
+  }
+
+  private toggleShortcutsModal(): void {
+    if (this.shortcutsModalEl?.classList.contains('is-open')) {
+      this.closeShortcutsModal();
+      return;
+    }
+    this.openShortcutsModal();
+  }
+
+  private closeShortcutsModal(): void {
+    this.shortcutsModalEl?.classList.remove('is-open');
+  }
+
+  private openShortcutsModal(): void {
+    if (!this.shortcutsModalEl) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'shortcuts-modal-backdrop';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-label', 'Keyboard and mouse shortcuts');
+      backdrop.addEventListener('click', event => {
+        if (event.target === backdrop) {
+          this.closeShortcutsModal();
+        }
+      });
+
+      const modal = document.createElement('div');
+      modal.className = 'shortcuts-modal';
+
+      const header = document.createElement('div');
+      header.className = 'shortcuts-modal-header';
+
+      const title = document.createElement('div');
+      title.className = 'shortcuts-modal-title';
+      title.textContent = 'Shortcuts';
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'shortcuts-modal-close';
+      closeBtn.title = 'Close (Esc)';
+      closeBtn.setAttribute('aria-label', 'Close shortcuts');
+      closeBtn.appendChild(createSvgIcon('close', 14));
+      closeBtn.onclick = () => this.closeShortcutsModal();
+
+      header.append(title, closeBtn);
+      modal.appendChild(header);
+
+      const sections: Array<{ heading: string; items: Array<{ keys: string[]; desc: string }> }> = [
+        {
+          heading: 'Keyboard',
+          items: [
+            { keys: ['Ctrl', 'F'], desc: 'Focus search bar (Cmd+F on Mac)' },
+            { keys: ['Ctrl', 'Z'], desc: 'Undo last delete (Cmd+Z on Mac)' },
+            { keys: ['Ctrl', 'A'], desc: 'Select all visible tabs (Cmd+A on Mac)' },
+            { keys: ['Delete'], desc: 'Delete selected tabs (or Backspace)' },
+            { keys: ['Esc'], desc: 'Clear selection / close search' },
+          ],
+        },
+        {
+          heading: 'Mouse & Drag',
+          items: [
+            { keys: ['Shift', 'Click'], desc: 'Range-select tabs, or open in new window' },
+            { keys: ['Ctrl', 'Click'], desc: 'Open tab or group without removing (Cmd+Click on Mac)' },
+            { keys: ['Double-click'], desc: 'Rename group title' },
+            { keys: ['Drag', 'Tab bar'], desc: 'Open link, selection, or group in browser' },
+            { keys: ['Drag', 'Background'], desc: 'Marquee-select tabs' },
+          ],
+        },
+        {
+          heading: 'Extension (Global)',
+          items: [
+            { keys: ['Alt', 'A'], desc: 'Send tabs to Intabox' },
+            { keys: ['Alt', 'Shift', 'A'], desc: 'Display Intabox' },
+          ],
+        },
+      ];
+
+      for (const section of sections) {
+        const sectionEl = document.createElement('div');
+        sectionEl.className = 'shortcuts-section';
+
+        const headingEl = document.createElement('div');
+        headingEl.className = 'shortcuts-section-title';
+        headingEl.textContent = section.heading;
+        sectionEl.appendChild(headingEl);
+
+        for (const item of section.items) {
+          const row = document.createElement('div');
+          row.className = 'shortcuts-row';
+
+          const keysEl = document.createElement('div');
+          keysEl.className = 'shortcuts-keys';
+          item.keys.forEach((key, idx) => {
+            if (idx > 0) {
+              const sep = document.createElement('span');
+              sep.className = 'shortcuts-sep';
+              sep.textContent = '+';
+              keysEl.appendChild(sep);
+            }
+            const kbd = document.createElement('kbd');
+            kbd.className = 'shortcuts-kbd';
+            kbd.textContent = key;
+            keysEl.appendChild(kbd);
+          });
+
+          const descEl = document.createElement('div');
+          descEl.className = 'shortcuts-desc';
+          descEl.textContent = item.desc;
+
+          row.append(keysEl, descEl);
+          sectionEl.appendChild(row);
+        }
+
+        modal.appendChild(sectionEl);
+      }
+
+      backdrop.appendChild(modal);
+      document.body.appendChild(backdrop);
+      this.shortcutsModalEl = backdrop;
+    }
+
+    this.shortcutsModalEl.classList.add('is-open');
   }
 
   private createGroupView(group: TabGroup): TabGroupView {
@@ -1992,6 +2141,59 @@ class IntaboxPageApp {
     newGroupDropEl.textContent = '+ Create a new group';
     document.body.appendChild(newGroupDropEl);
 
+    const tabBarDropEl = document.createElement('div');
+    tabBarDropEl.className = 'tab-bar-drop-zone';
+    document.body.appendChild(tabBarDropEl);
+
+    dragController.setTopDropHandler({
+      onTopStateChange: (active, payload) => {
+        if (!active || !payload) {
+          tabBarDropEl.textContent = '';
+          return;
+        }
+        if (payload.singleTab) {
+          tabBarDropEl.textContent = 'Drop on tab bar to open tab';
+        } else if (payload.draggedGroupId) {
+          tabBarDropEl.textContent = `Drop on tab bar to open group (${formatGroupTabCount(payload.totalCount)})`;
+        } else {
+          tabBarDropEl.textContent = `Drop on tab bar to open ${formatGroupTabCount(payload.totalCount)}`;
+        }
+      },
+      onTopDrop: async (payload, event) => {
+        const modifierHeld = hasWindowModifier(event);
+        const newWindow = event.shiftKey;
+        const windowMode = newWindow ? 'newWindow' : 'currentWindow';
+
+        if (payload.singleTab) {
+          const groupView = this.groupViews.get(payload.singleTab.groupId);
+          const tabView = groupView?.tabs.get(payload.singleTab.tabId);
+          if (!groupView || !tabView) return;
+          const removeFromGroup = !modifierHeld && !groupView.locked && cachedRestoreRemoval !== 'keep';
+          await callCore('restoreTab', groupView.groupId, tabView.tabId, {
+            url: tabView.linkEl.href,
+            pinned: tabView.pinned,
+            removeFromGroup,
+            newWindow,
+          });
+          this.selection.clear();
+          return;
+        }
+
+        if (payload.draggedGroupId) {
+          const groupView = this.groupViews.get(payload.draggedGroupId);
+          if (!groupView) return;
+          const deleteAfterRestore = !modifierHeld && !groupView.locked && cachedRestoreRemoval !== 'keep';
+          await callCore('restoreTabGroup', groupView.groupId, { deleteAfterRestore, windowMode });
+          this.selection.clear();
+          return;
+        }
+
+        const removeFromGroups = !modifierHeld && cachedRestoreRemoval !== 'keep';
+        await callCore('restoreSelectedTabs', payload.selection, { removeFromGroups, windowMode });
+        this.selection.clear();
+      },
+    });
+
     dragController.registerDropZone({
       element: newGroupDropEl,
       highlightEl: newGroupDropEl,
@@ -2074,6 +2276,7 @@ class IntaboxPageApp {
       input.focus();
       input.select();
     };
+    this.openSearchControl = openSearch;
 
     const closeAndClear = () => {
       if (this.searchDebounceTimer !== null) {

@@ -307,6 +307,13 @@ interface DropZone {
   viewportRect?: PageRect;
 }
 
+export type TabBarDropEdge = 'top' | 'left' | 'right';
+
+export interface TopDropHandler {
+  onTopStateChange?: (active: boolean, payload: DragPayload | null, edge?: TabBarDropEdge | null) => void;
+  onTopDrop: (payload: DragPayload, event: PointerEvent | MouseEvent) => Promise<void> | void;
+}
+
 export function createDragBadgeGhost(
   label: string,
   clientX: number,
@@ -340,6 +347,8 @@ export class DragController {
   private activeDropZone: DropZone | null = null;
   private dropZones: DropZone[] = [];
   private activeDropZones: DropZone[] = [];
+  private topDropHandler: TopDropHandler | null = null;
+  private activeTabBarEdge: TabBarDropEdge | null = null;
   private dragWidth = 0;
   private dragHeight = 0;
   private rafId: number | null = null;
@@ -371,6 +380,10 @@ export class DragController {
     this.dropZones = this.dropZones.filter(z => !predicate(z.element));
   }
 
+  setTopDropHandler(handler: TopDropHandler | null): void {
+    this.topDropHandler = handler;
+  }
+
   createDropIndicator(): HTMLDivElement {
     const div = document.createElement('div');
     div.style.background = 'var(--drop-area-gradient)';
@@ -399,92 +412,110 @@ export class DragController {
   }): void {
     const { handle, canStartDrag, getPayload, createGhost, isLocked, onDragStart, onDragEnd } = options;
 
-    handle.onmousedown = (downEvent: MouseEvent) => {
+    handle.addEventListener('dragstart', (dragEvent: DragEvent) => {
+      if (!isLocked()) {
+        dragEvent.preventDefault();
+      }
+    });
+
+    handle.addEventListener('pointerdown', (downEvent: PointerEvent) => {
       if (!isPrimaryMouseButton(downEvent) || isLocked()) return;
       if (canStartDrag && !canStartDrag(downEvent)) return;
 
+      const pointerId = downEvent.pointerId;
       const startClientX = downEvent.clientX;
       const startClientY = downEvent.clientY;
       let started = false;
       let aborted = false;
 
-      const onMouseMove = (moveEvent: MouseEvent) => {
-        if (aborted) return;
+      const beginDrag = (clientX: number, clientY: number): boolean => {
+        const nextPayload = getPayload();
+        if (!nextPayload || nextPayload.totalCount === 0) {
+          aborted = true;
+          return false;
+        }
+
+        started = true;
+        this.isDragging = true;
+        this.payload = nextPayload;
+        this.pendingClientX = clientX;
+        this.pendingClientY = clientY;
+        this.pendingDx = clientX - startClientX;
+        this.pendingDy = clientY - startClientY;
+        document.body.classList.add('is-dragging-tabs');
+        if (nextPayload.draggedGroupId) {
+          document.body.classList.add('is-dragging-group');
+        }
+
+        try {
+          handle.setPointerCapture?.(pointerId);
+        } catch {
+          // Ignore if pointer capture is unavailable (e.g. synthetic test events)
+        }
+
+        const activeZones: DropZone[] = [];
+        const scrollX = window.scrollX;
+        const scrollY = window.scrollY;
+        for (const zone of this.dropZones) {
+          if (zone.element.isConnected && (!zone.canAccept || zone.canAccept(nextPayload))) {
+            const rect = zone.element.getBoundingClientRect();
+            if (rect.width === 0 && rect.height === 0) {
+              zone.pageRect = undefined;
+              zone.viewportRect = undefined;
+              continue;
+            }
+            if (zone.fixed) {
+              zone.viewportRect = {
+                left: rect.left,
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+              };
+              zone.pageRect = undefined;
+            } else {
+              zone.pageRect = {
+                left: rect.left + scrollX,
+                top: rect.top + scrollY,
+                right: rect.right + scrollX,
+                bottom: rect.bottom + scrollY,
+              };
+              zone.viewportRect = undefined;
+            }
+            activeZones.push(zone);
+          } else {
+            zone.pageRect = undefined;
+            zone.viewportRect = undefined;
+          }
+        }
+        this.activeDropZones = activeZones;
+
+        const ghostSpec = createGhost(nextPayload, startClientX, startClientY);
+        this.dragWidth = ghostSpec.indicatorWidth;
+        this.dragHeight = ghostSpec.indicatorHeight;
+
+        const ghost = document.createElement('div');
+        ghost.style.pointerEvents = 'none';
+        ghost.style.zIndex = '100000';
+        ghost.style.position = 'fixed';
+        ghost.style.left = `${ghostSpec.left}px`;
+        ghost.style.top = `${ghostSpec.top}px`;
+        ghost.style.willChange = 'transform';
+        ghost.appendChild(ghostSpec.element);
+        document.body.appendChild(ghost);
+        this.ghostContainer = ghost;
+
+        onDragStart?.(nextPayload);
+        this.startAutoScroll();
+        return true;
+      };
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        if (aborted || moveEvent.pointerId !== pointerId) return;
         const dx = moveEvent.clientX - startClientX;
         const dy = moveEvent.clientY - startClientY;
 
         if (!started && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
-          const nextPayload = getPayload();
-          if (!nextPayload || nextPayload.totalCount === 0) {
-            aborted = true;
-            return;
-          }
-
-          started = true;
-          this.isDragging = true;
-          this.payload = nextPayload;
-          this.pendingClientX = moveEvent.clientX;
-          this.pendingClientY = moveEvent.clientY;
-          this.pendingDx = dx;
-          this.pendingDy = dy;
-          document.body.classList.add('is-dragging-tabs');
-          if (nextPayload.draggedGroupId) {
-            document.body.classList.add('is-dragging-group');
-          }
-
-          const activeZones: DropZone[] = [];
-          const scrollX = window.scrollX;
-          const scrollY = window.scrollY;
-          for (const zone of this.dropZones) {
-            if (zone.element.isConnected && (!zone.canAccept || zone.canAccept(nextPayload))) {
-              const rect = zone.element.getBoundingClientRect();
-              if (rect.width === 0 && rect.height === 0) {
-                zone.pageRect = undefined;
-                zone.viewportRect = undefined;
-                continue;
-              }
-              if (zone.fixed) {
-                zone.viewportRect = {
-                  left: rect.left,
-                  top: rect.top,
-                  right: rect.right,
-                  bottom: rect.bottom,
-                };
-                zone.pageRect = undefined;
-              } else {
-                zone.pageRect = {
-                  left: rect.left + scrollX,
-                  top: rect.top + scrollY,
-                  right: rect.right + scrollX,
-                  bottom: rect.bottom + scrollY,
-                };
-                zone.viewportRect = undefined;
-              }
-              activeZones.push(zone);
-            } else {
-              zone.pageRect = undefined;
-              zone.viewportRect = undefined;
-            }
-          }
-          this.activeDropZones = activeZones;
-
-          const ghostSpec = createGhost(nextPayload, startClientX, startClientY);
-          this.dragWidth = ghostSpec.indicatorWidth;
-          this.dragHeight = ghostSpec.indicatorHeight;
-
-          const ghost = document.createElement('div');
-          ghost.style.pointerEvents = 'none';
-          ghost.style.zIndex = '100000';
-          ghost.style.position = 'fixed';
-          ghost.style.left = `${ghostSpec.left}px`;
-          ghost.style.top = `${ghostSpec.top}px`;
-          ghost.style.willChange = 'transform';
-          ghost.appendChild(ghostSpec.element);
-          document.body.appendChild(ghost);
-          this.ghostContainer = ghost;
-
-          onDragStart?.(nextPayload);
-          this.startAutoScroll();
+          if (!beginDrag(moveEvent.clientX, moveEvent.clientY)) return;
         }
 
         if (!started) return;
@@ -502,9 +533,19 @@ export class DragController {
         }
       };
 
-      const onMouseUp = async () => {
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
+      const onDocumentLeave = (leaveEvent: PointerEvent) => {
+        if (aborted || started || leaveEvent.pointerId !== pointerId) return;
+        if ((leaveEvent.buttons & 1) === 0 || !this.getTabBarDropEdge(leaveEvent.clientX, leaveEvent.clientY)) return;
+        if (!beginDrag(leaveEvent.clientX, leaveEvent.clientY)) return;
+        this.flushFrame();
+      };
+
+      const finishDrag = async (endEvent: PointerEvent, cancelled: boolean) => {
+        if (endEvent.pointerId !== pointerId) return;
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', onPointerUp);
+        document.removeEventListener('pointercancel', onPointerCancel);
+        document.documentElement.removeEventListener('pointerleave', onDocumentLeave);
 
         if (this.rafId !== null) {
           cancelAnimationFrame(this.rafId);
@@ -516,8 +557,26 @@ export class DragController {
         }
 
         if (!started) return;
+        try {
+          if (handle.hasPointerCapture?.(pointerId)) {
+            handle.releasePointerCapture(pointerId);
+          }
+        } catch {
+          // Ignore if pointer capture is unavailable
+        }
+
         this.isDragging = false;
-        document.body.classList.remove('is-dragging-tabs', 'is-dragging-group');
+        const wasOutsideTabBar = this.activeTabBarEdge !== null;
+        this.activeTabBarEdge = null;
+        document.body.classList.remove(
+          'is-dragging-tabs',
+          'is-dragging-group',
+          'is-dragging-to-tab-bar',
+          'is-dragging-to-tab-bar--top',
+          'is-dragging-to-tab-bar--left',
+          'is-dragging-to-tab-bar--right',
+        );
+        this.topDropHandler?.onTopStateChange?.(false, null, null);
 
         const swallowClick = (clickEvent: MouseEvent) => {
           clickEvent.preventDefault();
@@ -548,8 +607,13 @@ export class DragController {
         }
 
         try {
-          if (droppedZone && currentPayload) {
-            await droppedZone.onDrop(currentPayload);
+          if (!cancelled && currentPayload) {
+            const dropEdge = this.getTabBarDropEdge(endEvent.clientX, endEvent.clientY);
+            if ((wasOutsideTabBar || dropEdge !== null) && this.topDropHandler) {
+              await this.topDropHandler.onTopDrop(currentPayload, endEvent);
+            } else if (droppedZone) {
+              await droppedZone.onDrop(currentPayload);
+            }
           }
         } catch (err) {
           console.error('Failed to complete drop action:', err);
@@ -559,11 +623,28 @@ export class DragController {
         }
       };
 
+      const onPointerUp = (upEvent: PointerEvent) => {
+        void finishDrag(upEvent, false);
+      };
+
+      const onPointerCancel = (cancelEvent: PointerEvent) => {
+        void finishDrag(cancelEvent, true);
+      };
+
       downEvent.preventDefault();
       downEvent.stopPropagation();
-      document.addEventListener('mousemove', onMouseMove);
-      document.addEventListener('mouseup', onMouseUp);
-    };
+      document.addEventListener('pointermove', onPointerMove);
+      document.addEventListener('pointerup', onPointerUp);
+      document.addEventListener('pointercancel', onPointerCancel);
+      document.documentElement.addEventListener('pointerleave', onDocumentLeave);
+    });
+  }
+
+  private getTabBarDropEdge(clientX: number, clientY: number): TabBarDropEdge | null {
+    if (clientY <= 0) return 'top';
+    if (clientX <= 0) return 'left';
+    if (clientX >= window.innerWidth) return 'right';
+    return null;
   }
 
   private startAutoScroll(): void {
@@ -573,7 +654,7 @@ export class DragController {
       const maxSpeed = 14;
       let deltaY = 0;
 
-      if (!this.activeDropZone?.fixed) {
+      if (!this.activeDropZone?.fixed && this.activeTabBarEdge === null) {
         if (this.pendingClientY < edgeThreshold) {
           deltaY = -Math.ceil(((edgeThreshold - this.pendingClientY) / edgeThreshold) * maxSpeed);
         } else if (this.pendingClientY > window.innerHeight - edgeThreshold) {
@@ -599,6 +680,40 @@ export class DragController {
 
     const clientX = this.pendingClientX;
     const clientY = this.pendingClientY;
+    const edge = this.topDropHandler ? this.getTabBarDropEdge(clientX, clientY) : null;
+
+    if (edge !== null && this.topDropHandler) {
+      if (this.activeDropZone) {
+        if (this.activeDropZone.indicatorEl) {
+          this.activeDropZone.indicatorEl.style.display = 'none';
+        }
+        this.activeDropZone.highlightEl?.classList.remove('is-drop-target');
+        this.activeDropZone = null;
+      }
+      if (this.activeTabBarEdge !== edge) {
+        this.activeTabBarEdge = edge;
+        document.body.classList.remove(
+          'is-dragging-to-tab-bar--top',
+          'is-dragging-to-tab-bar--left',
+          'is-dragging-to-tab-bar--right',
+        );
+        document.body.classList.add('is-dragging-to-tab-bar', `is-dragging-to-tab-bar--${edge}`);
+        this.topDropHandler.onTopStateChange?.(true, this.payload, edge);
+      }
+      return;
+    }
+
+    if (this.activeTabBarEdge !== null) {
+      this.activeTabBarEdge = null;
+      document.body.classList.remove(
+        'is-dragging-to-tab-bar',
+        'is-dragging-to-tab-bar--top',
+        'is-dragging-to-tab-bar--left',
+        'is-dragging-to-tab-bar--right',
+      );
+      this.topDropHandler?.onTopStateChange?.(false, this.payload, null);
+    }
+
     const pageX = clientX + window.scrollX;
     const pageY = clientY + window.scrollY;
     let matched: DropZone | null = null;
