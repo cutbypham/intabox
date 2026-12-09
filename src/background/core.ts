@@ -476,15 +476,39 @@ async function restoreGroupTabsToBrowser(group: TabGroup, windowMode?: 'newWindo
       .map(t => t.id)
       .filter((id): id is number => id !== undefined);
     if (tabIds.length > 0 && resolvedWindowId !== undefined) {
-      const chromeGroupId = await chrome.tabs.group({
-        createProperties: { windowId: resolvedWindowId },
-        tabIds: tabIds as [number, ...number[]],
-      });
-      const updateOpts: chrome.tabGroups.UpdateProperties = {};
-      if (group.color) updateOpts.color = group.color;
-      if (group.label) updateOpts.title = group.label;
-      if (Object.keys(updateOpts).length > 0) {
-        await chrome.tabGroups.update(chromeGroupId, updateOpts);
+      let existingGroup: chrome.tabGroups.TabGroup | undefined;
+      if (group.label) {
+        try {
+          const matchingGroups = await chrome.tabGroups.query({
+            windowId: resolvedWindowId,
+            title: group.label,
+          });
+          if (Array.isArray(matchingGroups) && matchingGroups.length > 0) {
+            existingGroup = group.color
+              ? (matchingGroups.find(g => g.color === group.color) ?? matchingGroups[0])
+              : matchingGroups[0];
+          }
+        } catch {
+          existingGroup = undefined;
+        }
+      }
+
+      if (existingGroup) {
+        await chrome.tabs.group({
+          groupId: existingGroup.id,
+          tabIds: tabIds as [number, ...number[]],
+        });
+      } else {
+        const chromeGroupId = await chrome.tabs.group({
+          createProperties: { windowId: resolvedWindowId },
+          tabIds: tabIds as [number, ...number[]],
+        });
+        const updateOpts: chrome.tabGroups.UpdateProperties = {};
+        if (group.color) updateOpts.color = group.color;
+        if (group.label) updateOpts.title = group.label;
+        if (Object.keys(updateOpts).length > 0) {
+          await chrome.tabGroups.update(chromeGroupId, updateOpts);
+        }
       }
     }
   }

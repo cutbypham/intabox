@@ -468,6 +468,37 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     expect(tabGroupsUpdateMock).toHaveBeenCalledWith(42, { title: 'Reading List' });
   });
 
+  test('restoreTabGroup reuses an existing open Chrome tab group with matching label', async () => {
+    await coreApi.importUrls('https://one.com\nhttps://two.com');
+    const state = await coreApi.getState();
+    const groupId = state.tabGroups[0].id;
+    await coreApi.updateTabGroup(groupId, { label: 'intabox dev' });
+
+    const tabsCreateMock = chrome.tabs.create as unknown as ReturnType<typeof vi.fn>;
+    const tabsGroupMock = chrome.tabs.group as unknown as ReturnType<typeof vi.fn>;
+    const tabGroupsQueryMock = chrome.tabGroups.query as unknown as ReturnType<typeof vi.fn>;
+    const tabGroupsUpdateMock = chrome.tabGroups.update as unknown as ReturnType<typeof vi.fn>;
+
+    let nextTabId = 300;
+    tabsCreateMock.mockImplementation(async (props: chrome.tabs.CreateProperties) => ({
+      id: nextTabId++,
+      windowId: props.windowId ?? 1,
+      index: 0,
+      pinned: Boolean(props.pinned),
+      url: props.url,
+    }));
+
+    tabGroupsQueryMock.mockResolvedValueOnce([
+      { id: 99, title: 'intabox dev', color: 'blue', collapsed: false, windowId: 1 },
+    ]);
+
+    await coreApi.restoreTabGroup(groupId, { deleteAfterRestore: false, windowMode: 'currentWindow' });
+
+    expect(tabGroupsQueryMock).toHaveBeenCalledWith({ windowId: 1, title: 'intabox dev' });
+    expect(tabsGroupMock).toHaveBeenCalledWith({ groupId: 99, tabIds: [300, 301] });
+    expect(tabGroupsUpdateMock).not.toHaveBeenCalled();
+  });
+
   test('sendAllTabsInCurrentWindow archives both ungrouped tabs and tab groups when active tab is not in a tab group', async () => {
     const tabsQueryMock = chrome.tabs.query as unknown as ReturnType<typeof vi.fn>;
     const tabGroupsQueryMock = chrome.tabGroups.query as unknown as ReturnType<typeof vi.fn>;
