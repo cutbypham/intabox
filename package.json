@@ -1,6 +1,6 @@
 {
   "name": "intabox",
-  "version": "1.2.12",
+  "version": "1.2.13",
   "description": "A minimal tab inbox for Chrome. Because you are definitely going to read those 147 open tabs later.",
   "type": "module",
   "engines": {

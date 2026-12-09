@@ -8,7 +8,7 @@ A minimal tab inbox for Chrome. Because you are definitely going to read those 1
 
 ## What it does
 
-- **Collapse tabs into a list** — Press `Alt+A` (or click the icon) to sweep your open tabs into Intabox and pretend your RAM is now free forever (`Alt+Shift+A` opens the inbox directly). If you're inside a Chrome tab group, `Alt+A` archives just that group; otherwise it archives all ungrouped tabs and tab groups in the current window.
+- **Collapse tabs into a list** — Press `Alt+A` (or click the icon) to sweep all open ungrouped tabs and tab groups in the current window into Intabox and pretend your RAM is now free forever (`Alt+Shift+A` opens the inbox directly).
 - **Remember tab group names & colors** — Renamed groups keep their names across restore and re-archive, and Chrome tab groups keep their matching color on the group title.
 - **Fuzzy search** — Click **Search** next to the `intabox` logo to fuzzy-search across group names, tab titles, and URLs with matched-character highlighting and best-match ranking.
 - **Organize without thinking** — Drag links or whole groups (including named group titles) to reorder, merge into another group, or drop at the top to create a new group. Double-click any group name or unnamed group count to rename it.

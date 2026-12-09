@@ -537,16 +537,11 @@ export const coreApi: CoreApi = {
   },
 
   async sendAllTabsInCurrentWindow(targetGroupId, windowId) {
-    const { tabs, activeTab } = await getTabsInWindow(windowId);
+    const { tabs } = await getTabsInWindow(windowId);
     if (tabs.length === 0) return;
 
-    const noneGroupId = chrome.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
-    const activeInTabGroup =
-      activeTab !== undefined && activeTab.groupId !== undefined && activeTab.groupId !== noneGroupId;
-    const selected = activeInTabGroup ? tabs.filter(t => t.groupId === activeTab.groupId) : tabs;
-
     const settings = await storage.getSettings();
-    const { createdGroups, tabsToClose } = await buildTabGroupsFromBrowserTabs(selected, true, settings);
+    const { createdGroups, tabsToClose } = await buildTabGroupsFromBrowserTabs(tabs, true, settings);
     await commitCreatedGroups(createdGroups, targetGroupId);
     if (tabsToClose.length === 0) {
       await openIntaboxPage(false);

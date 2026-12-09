@@ -493,6 +493,35 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     expect(chrome.tabs.remove).toHaveBeenCalledWith([1, 2, 3]);
   });
 
+  test('sendAllTabsInCurrentWindow archives all ungrouped tabs and tab groups even when active tab is in a tab group', async () => {
+    const tabsQueryMock = chrome.tabs.query as unknown as ReturnType<typeof vi.fn>;
+    const tabGroupsQueryMock = chrome.tabGroups.query as unknown as ReturnType<typeof vi.fn>;
+
+    tabsQueryMock.mockResolvedValueOnce([
+      { id: 1, windowId: 1, index: 0, url: 'https://ungrouped.com', title: 'Ungrouped', active: false, groupId: -1 },
+      { id: 2, windowId: 1, index: 1, url: 'https://grouped-a.com', title: 'Grouped A', active: true, groupId: 77 },
+      { id: 3, windowId: 1, index: 2, url: 'https://grouped-b.com', title: 'Grouped B', active: false, groupId: 88 },
+    ]);
+    tabGroupsQueryMock.mockResolvedValueOnce([
+      { id: 77, title: 'Work', color: 'green', collapsed: false, windowId: 1 },
+      { id: 88, title: 'Personal', color: 'blue', collapsed: false, windowId: 1 },
+    ]);
+
+    await coreApi.sendAllTabsInCurrentWindow(undefined, 1);
+
+    const state = await coreApi.getState();
+    expect(state.tabGroups).toHaveLength(3);
+    expect(state.tabGroups[0].tabsMeta.map(t => t.url)).toEqual(['https://ungrouped.com']);
+    expect(state.tabGroups[0].label).toBeUndefined();
+    expect(state.tabGroups[1].label).toBe('Work');
+    expect(state.tabGroups[1].groupType).toBe('tabGroup');
+    expect(state.tabGroups[1].tabsMeta.map(t => t.url)).toEqual(['https://grouped-a.com']);
+    expect(state.tabGroups[2].label).toBe('Personal');
+    expect(state.tabGroups[2].groupType).toBe('tabGroup');
+    expect(state.tabGroups[2].tabsMeta.map(t => t.url)).toEqual(['https://grouped-b.com']);
+    expect(chrome.tabs.remove).toHaveBeenCalledWith([1, 2, 3]);
+  });
+
   test('fuzzyMatch and fuzzyMatchAny match group names, tab titles, and URLs', () => {
     expect(fuzzyMatch('cgta', 'cinema guys travel asia')).toBe(true);
     expect(fuzzyMatch('ytb', 'YouTube')).toBe(true);
