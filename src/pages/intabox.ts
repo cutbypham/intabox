@@ -569,6 +569,7 @@ interface GroupViewCallbacks {
   canReorderGroup: (draggedGroupId: string, targetGroupId: string, position: 'before' | 'after') => boolean;
   onReorderGroup: (draggedGroupId: string, targetGroupId: string, position: 'before' | 'after') => Promise<void>;
   onDeleted: (message: string) => void;
+  onRestored: () => void;
 }
 
 class TabItemView {
@@ -965,6 +966,7 @@ class TabGroupView {
         const windowMode = modifier ? (event.shiftKey ? 'newWindow' : 'currentWindow') : undefined;
         const deleteAfterRestore = !modifier && !this.locked && cachedRestoreRemoval !== 'keep';
         void callCore('restoreTabGroup', this.groupId, { deleteAfterRestore, windowMode });
+        callbacks.onRestored();
       },
     });
 
@@ -1394,6 +1396,7 @@ class IntaboxPageApp {
   private searchQuery = '';
   private searchDebounceTimer: number | null = null;
   private openSearchControl: (() => void) | null = null;
+  private clearSearchControl: (() => void) | null = null;
   private shortcutsModalEl: HTMLDivElement | null = null;
   private preSearchGroupOrder: string[] | null = null;
   private selectionBarEl!: HTMLDivElement;
@@ -1679,6 +1682,7 @@ class IntaboxPageApp {
     const removeFromGroups = cachedRestoreRemoval !== 'keep';
     await callCore('restoreSelectedTabs', payload, { removeFromGroups, windowMode });
     this.selection.clear();
+    this.clearSearchControl?.();
   }
 
   private async groupSelected(): Promise<void> {
@@ -1939,6 +1943,7 @@ class IntaboxPageApp {
       onReorderGroup: (draggedGroupId, targetGroupId, position) =>
         this.handleReorderGroup(draggedGroupId, targetGroupId, position),
       onDeleted: message => this.showUndoToast(message),
+      onRestored: () => this.clearSearchControl?.(),
     });
     this.groupViewsByEl.set(view.div, view);
     return view;
@@ -2283,11 +2288,15 @@ class IntaboxPageApp {
         window.clearTimeout(this.searchDebounceTimer);
         this.searchDebounceTimer = null;
       }
+      if (!this.searchQuery && !input.value && !wrap.classList.contains('is-open')) {
+        return;
+      }
       input.value = '';
       this.searchQuery = '';
       wrap.classList.remove('is-open');
       this.applySearchFilter();
     };
+    this.clearSearchControl = closeAndClear;
 
     openBtn.onclick = openSearch;
 
