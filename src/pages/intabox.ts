@@ -1399,7 +1399,7 @@ class IntaboxPageApp {
   private searchEmptyEl!: HTMLDivElement;
   private searchQuery = '';
   private searchDebounceTimer: number | null = null;
-  private openSearchControl: (() => void) | null = null;
+  private openSearchControl: ((initialChar?: string) => void) | null = null;
   private clearSearchControl: (() => void) | null = null;
   private shortcutsModalEl: HTMLDivElement | null = null;
   private preSearchGroupOrder: string[] | null = null;
@@ -1511,6 +1511,18 @@ class IntaboxPageApp {
     } else if ((event.key === 'Delete' || event.key === 'Backspace') && this.selection.size() > 0) {
       event.preventDefault();
       void this.deleteSelected();
+    } else if (
+      !this.shortcutsModalEl?.classList.contains('is-open') &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.isComposing &&
+      event.key.length === 1 &&
+      event.key !== ' ' &&
+      this.openSearchControl
+    ) {
+      event.preventDefault();
+      this.openSearchControl(event.key);
     }
   }
 
@@ -2286,9 +2298,23 @@ class IntaboxPageApp {
     clearBtn.setAttribute('aria-label', 'Clear search');
     clearBtn.appendChild(createSvgIcon('close', 13));
 
-    const openSearch = () => {
+    const openSearch = (initialChar?: string) => {
       this.hideUndoToast();
       wrap.classList.add('is-open');
+      if (initialChar !== undefined) {
+        if (this.searchDebounceTimer !== null) {
+          window.clearTimeout(this.searchDebounceTimer);
+          this.searchDebounceTimer = null;
+        }
+        const nextValue = input.value + initialChar;
+        input.value = nextValue;
+        this.searchQuery = nextValue;
+        inputWrap.classList.toggle('has-value', nextValue.length > 0);
+        input.focus();
+        input.setSelectionRange(nextValue.length, nextValue.length);
+        this.applySearchFilter();
+        return;
+      }
       input.focus();
       input.select();
     };
@@ -2314,7 +2340,7 @@ class IntaboxPageApp {
     };
     this.clearSearchControl = closeAndClear;
 
-    openBtn.onclick = openSearch;
+    openBtn.onclick = () => openSearch();
 
     clearBtn.onmousedown = event => {
       event.preventDefault();

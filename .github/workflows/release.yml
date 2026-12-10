@@ -24,7 +24,7 @@ jobs:
           TAG="v${VERSION}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo true)" = "false" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -62,4 +62,15 @@ jobs:
         run: |
           TAG="${{ steps.check_version.outputs.tag }}"
           ZIP="dist/intabox-${{ steps.check_version.outputs.version }}.zip"
-          gh release create "$TAG" "$ZIP" --title "$TAG" --generate-notes
+          for attempt in 1 2 3 4; do
+            if [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo false)" = "true" ]; then
+              gh release delete "$TAG" --yes >/dev/null 2>&1 || true
+            fi
+            if gh release create "$TAG" "$ZIP" --title "$TAG" --generate-notes; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 5))
+            fi
+          done
+          exit 1
