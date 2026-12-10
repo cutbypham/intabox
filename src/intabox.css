@@ -783,6 +783,30 @@ body.is-dragging-group .group-reorder-drop-zone {
   color: var(--text-color-weak);
 }
 
+.top-search-clear {
+  appearance: none;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-color-weak);
+  padding: 2px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.top-search-input-wrap.has-value .top-search-clear {
+  display: inline-flex;
+}
+
+.top-search-clear:hover {
+  color: var(--text-color-em);
+  background-color: var(--surface-hover);
+}
+
 .search-empty-msg {
   padding: 28px 36px;
   color: var(--text-color-weak);

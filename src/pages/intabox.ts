@@ -2275,6 +2275,13 @@ class IntaboxPageApp {
     input.autocomplete = 'off';
     input.spellcheck = false;
 
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'top-search-clear';
+    clearBtn.title = 'Clear search';
+    clearBtn.setAttribute('aria-label', 'Clear search');
+    clearBtn.appendChild(createSvgIcon('close', 13));
+
     const openSearch = () => {
       this.hideUndoToast();
       wrap.classList.add('is-open');
@@ -2283,25 +2290,40 @@ class IntaboxPageApp {
     };
     this.openSearchControl = openSearch;
 
-    const closeAndClear = () => {
+    const clearQuery = () => {
       if (this.searchDebounceTimer !== null) {
         window.clearTimeout(this.searchDebounceTimer);
         this.searchDebounceTimer = null;
       }
+      input.value = '';
+      this.searchQuery = '';
+      inputWrap.classList.remove('has-value');
+      this.applySearchFilter();
+    };
+
+    const closeAndClear = () => {
       if (!this.searchQuery && !input.value && !wrap.classList.contains('is-open')) {
         return;
       }
-      input.value = '';
-      this.searchQuery = '';
       wrap.classList.remove('is-open');
-      this.applySearchFilter();
+      clearQuery();
     };
     this.clearSearchControl = closeAndClear;
 
     openBtn.onclick = openSearch;
 
+    clearBtn.onmousedown = event => {
+      event.preventDefault();
+    };
+
+    clearBtn.onclick = () => {
+      clearQuery();
+      input.focus();
+    };
+
     input.oninput = () => {
       this.searchQuery = input.value;
+      inputWrap.classList.toggle('has-value', input.value.length > 0);
       if (this.searchDebounceTimer !== null) {
         window.clearTimeout(this.searchDebounceTimer);
       }
@@ -2325,7 +2347,7 @@ class IntaboxPageApp {
       }
     };
 
-    inputWrap.append(searchIcon, input);
+    inputWrap.append(searchIcon, input, clearBtn);
     wrap.append(openBtn, inputWrap);
     return wrap;
   }
