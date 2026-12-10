@@ -97,7 +97,7 @@ function renderHighlightedText(
   return true;
 }
 
-function hasWindowModifier(event: MouseEvent): boolean {
+function hasWindowModifier(event: MouseEvent | KeyboardEvent): boolean {
   return event.ctrlKey || event.shiftKey || event.metaKey;
 }
 
@@ -962,11 +962,7 @@ class TabGroupView {
       enabled: true,
       className: 'restoreAllButton',
       onClick: event => {
-        const modifier = hasWindowModifier(event);
-        const windowMode = modifier ? (event.shiftKey ? 'newWindow' : 'currentWindow') : undefined;
-        const deleteAfterRestore = !modifier && !this.locked && cachedRestoreRemoval !== 'keep';
-        void callCore('restoreTabGroup', this.groupId, { deleteAfterRestore, windowMode });
-        callbacks.onRestored();
+        this.restore(event);
       },
     });
 
@@ -1268,6 +1264,14 @@ class TabGroupView {
   private isSearching = false;
   private wasFiltered = false;
   private preSearchTabOrder: string[] | null = null;
+
+  restore(event?: MouseEvent | KeyboardEvent): void {
+    const modifier = event ? hasWindowModifier(event) : false;
+    const windowMode = modifier && event ? (event.shiftKey ? 'newWindow' : 'currentWindow') : undefined;
+    const deleteAfterRestore = !modifier && !this.locked && cachedRestoreRemoval !== 'keep';
+    void callCore('restoreTabGroup', this.groupId, { deleteAfterRestore, windowMode });
+    this.callbacks.onRestored();
+  }
 
   applySearchFilter(prepared: PreparedSearchQuery | null): number {
     this.isSearching = prepared !== null;
@@ -2338,6 +2342,23 @@ class IntaboxPageApp {
         event.preventDefault();
         closeAndClear();
         input.blur();
+      } else if (event.key === 'Enter') {
+        if (event.isComposing) return;
+        this.searchQuery = input.value;
+        if (!prepareSearchQuery(this.searchQuery)) {
+          return;
+        }
+        event.preventDefault();
+        if (this.searchDebounceTimer !== null) {
+          window.clearTimeout(this.searchDebounceTimer);
+          this.searchDebounceTimer = null;
+          this.applySearchFilter();
+        }
+        const firstMatch = this.getOrderedGroupViews().find(view => view.div.style.display !== 'none');
+        if (firstMatch) {
+          firstMatch.restore(event);
+          input.blur();
+        }
       }
     };
 
