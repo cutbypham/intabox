@@ -428,9 +428,9 @@ async function restoreGroupTabsToBrowser(group: TabGroup, windowMode?: 'newWindo
     targetWindowId = currentWindow?.id;
 
     const results = await Promise.allSettled(
-      restorableTabs.map(tab =>
+      restorableTabs.map((tab, index) =>
         chrome.tabs.create({
-          active: false,
+          active: index === 0,
           url: toRestorableUrl(tab.url, usePlaceholder),
           pinned: !isBrowserTabGroup && Boolean(tab.pinned),
           ...(targetWindowId !== undefined ? { windowId: targetWindowId } : {}),
@@ -457,6 +457,7 @@ async function restoreGroupTabsToBrowser(group: TabGroup, windowMode?: 'newWindo
       const restResults = await Promise.allSettled(
         restorableTabs.slice(1).map(tab =>
           chrome.tabs.create({
+            active: false,
             url: toRestorableUrl(tab.url, usePlaceholder),
             pinned: !isBrowserTabGroup && Boolean(tab.pinned),
             windowId: createdWin.id,

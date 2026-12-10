@@ -420,6 +420,8 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
     // Restore into current window -> should create a Chrome tab group titled "Research"
     await coreApi.restoreTabGroup(groupId, { deleteAfterRestore: true, windowMode: 'currentWindow' });
 
+    expect(tabsCreateMock).toHaveBeenNthCalledWith(1, expect.objectContaining({ url: 'https://one.com', active: true }));
+    expect(tabsCreateMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ url: 'https://two.com', active: false }));
     expect(tabsGroupMock).toHaveBeenCalledTimes(1);
     expect(tabGroupsUpdateMock).toHaveBeenCalledWith(42, { title: 'Research' });
 
