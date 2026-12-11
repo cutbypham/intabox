@@ -1,7 +1,10 @@
 import { EXTENSION_VERSION, getSettingOrDefault } from '@/shared/constants.ts';
 import { createPageHeader, createTopLeftLogo } from '@/shared/dom.ts';
 import { callCore } from '@/shared/rpc.ts';
-import type { RequiredSettingMap, Settings } from '@/shared/types.ts';
+import { applyTheme, initTheme } from '@/shared/theme.ts';
+import type { RequiredSettingMap, Settings, ThemeSetting } from '@/shared/types.ts';
+
+initTheme();
 
 interface RadioChoice<V extends string> {
   settingValue: V;
@@ -23,7 +26,12 @@ function createRadioRow<K extends keyof RequiredSettingMap>(settingKey: K, group
   input.type = 'radio';
   input.name = groupName;
   if (getSettingOrDefault(currentSettings, settingKey) === choice.settingValue) input.checked = true;
-  input.addEventListener('click', () => { void callCore('setSetting', settingKey, choice.settingValue); });
+  input.addEventListener('click', () => {
+    if (settingKey === 'theme') {
+      applyTheme(choice.settingValue as ThemeSetting);
+    }
+    void callCore('setSetting', settingKey, choice.settingValue);
+  });
 
   const label = document.createElement('label');
   label.style.fontSize = '14px';
@@ -105,6 +113,11 @@ async function initOptions(): Promise<void> {
     createOptionGroup('collapseLongGroups', 'Long tab groups (more than 8 tabs):', [
       { settingValue: 'collapse', title: 'Collapse by default', description: 'Show the first 5 tabs with a "Show all" button to reveal the rest.' },
       { settingValue: 'expand', title: 'Show all tabs' },
+    ], settings),
+    createOptionGroup('theme', 'Theme:', [
+      { settingValue: 'system', title: 'System default', description: 'Automatically match your browser or OS appearance.' },
+      { settingValue: 'light', title: 'Light' },
+      { settingValue: 'dark', title: 'Dark' },
     ], settings),
   );
 

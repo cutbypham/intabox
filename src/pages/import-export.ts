@@ -6,7 +6,10 @@ import {
   createTopLeftLogo,
 } from '@/shared/dom.ts';
 import { callCore } from '@/shared/rpc.ts';
+import { initTheme } from '@/shared/theme.ts';
 import { extractHost, normalizeUrl, sanitizeTitle } from '@/shared/url.ts';
+
+initTheme();
 
 async function initImportExport(): Promise<void> {
   const contentArea = document.getElementById('contentAreaDiv');

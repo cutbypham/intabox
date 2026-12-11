@@ -1,3 +1,7 @@
+import { initTheme } from '@/shared/theme.ts';
+
+initTheme();
+
 function initPlaceholder(): void {
 
   const url = new URLSearchParams(window.location.search).get('url') ?? '';

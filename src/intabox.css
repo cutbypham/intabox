@@ -1,50 +1,53 @@
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg-color: #ffffff;
-    --surface-color: #f5f5f5;
-    --surface-hover: #eeeeee;
-    --text-color: #111111;
-    --text-color-weak: #666666;
-    --text-color-em: #000000;
-    --link-color: #111111;
-    --border-color: #d4d4d4;
-    --border-strong: #111111;
-    --dash-color: #e5e5e5;
-    --accent-bg: #111111;
-    --accent-fg: #ffffff;
-    --selection-bg: rgba(0, 0, 0, 0.055);
-    --marquee-bg: rgba(0, 0, 0, 0.06);
-    --marquee-border: 1px solid #111111;
-    --drop-area-border: 1px dashed #111111;
-    --drop-area-gradient: repeating-linear-gradient(
-      -45deg,
-      rgba(0, 0, 0, 0.04),
-      rgba(0, 0, 0, 0.04) 10px,
-      rgba(0, 0, 0, 0) 10px,
-      rgba(0, 0, 0, 0) 20px
-    );
-    --dragged-element-bg: rgba(255, 255, 255, 0.92);
-    --dragged-element-box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
-    --action-restore: #15803d;
-    --action-delete: #dc2626;
-    --action-rename: #2563eb;
-    --action-lock: #b45309;
-    --action-copy: #7c3aed;
-    --action-merge: #0f766e;
-    --group-color-grey: #5f6368;
-    --group-color-blue: #1a73e8;
-    --group-color-red: #d93025;
-    --group-color-yellow: #b06000;
-    --group-color-green: #188038;
-    --group-color-pink: #d01884;
-    --group-color-purple: #9334e6;
-    --group-color-cyan: #007b83;
-    --group-color-orange: #e8710a;
-  }
+:root {
+  color-scheme: light dark;
+  --bg-color: #ffffff;
+  --surface-color: #f5f5f5;
+  --surface-hover: #eeeeee;
+  --text-color: #111111;
+  --text-color-weak: #666666;
+  --text-color-em: #000000;
+  --link-color: #111111;
+  --border-color: #d4d4d4;
+  --border-strong: #111111;
+  --dash-color: #e5e5e5;
+  --accent-bg: #111111;
+  --accent-fg: #ffffff;
+  --selection-bg: rgba(0, 0, 0, 0.055);
+  --marquee-bg: rgba(0, 0, 0, 0.06);
+  --marquee-border: 1px solid #111111;
+  --drop-area-border: 1px dashed #111111;
+  --drop-area-gradient: repeating-linear-gradient(
+    -45deg,
+    rgba(0, 0, 0, 0.04),
+    rgba(0, 0, 0, 0.04) 10px,
+    rgba(0, 0, 0, 0) 10px,
+    rgba(0, 0, 0, 0) 20px
+  );
+  --dragged-element-bg: rgba(255, 255, 255, 0.92);
+  --dragged-element-box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+  --action-restore: #15803d;
+  --action-delete: #dc2626;
+  --action-rename: #2563eb;
+  --action-lock: #b45309;
+  --action-copy: #7c3aed;
+  --action-merge: #0f766e;
+  --group-color-grey: #5f6368;
+  --group-color-blue: #1a73e8;
+  --group-color-red: #d93025;
+  --group-color-yellow: #b06000;
+  --group-color-green: #188038;
+  --group-color-pink: #d01884;
+  --group-color-purple: #9334e6;
+  --group-color-cyan: #007b83;
+  --group-color-orange: #e8710a;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg-color: #0a0a0a;
     --surface-color: #161616;
     --surface-hover: #222222;
@@ -86,6 +89,50 @@
     --group-color-cyan: #78d9ec;
     --group-color-orange: #fcad70;
   }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-color: #0a0a0a;
+  --surface-color: #161616;
+  --surface-hover: #222222;
+  --text-color: #f5f5f5;
+  --text-color-weak: #888888;
+  --text-color-em: #ffffff;
+  --link-color: #f5f5f5;
+  --border-color: #2e2e2e;
+  --border-strong: #f5f5f5;
+  --dash-color: #242424;
+  --accent-bg: #ffffff;
+  --accent-fg: #0a0a0a;
+  --selection-bg: rgba(255, 255, 255, 0.09);
+  --marquee-bg: rgba(255, 255, 255, 0.08);
+  --marquee-border: 1px solid #ffffff;
+  --drop-area-border: 1px dashed #ffffff;
+  --drop-area-gradient: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.06),
+    rgba(255, 255, 255, 0.06) 10px,
+    rgba(0, 0, 0, 0) 10px,
+    rgba(0, 0, 0, 0) 20px
+  );
+  --dragged-element-bg: rgba(20, 20, 20, 0.92);
+  --dragged-element-box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+  --action-restore: #4ade80;
+  --action-delete: #f87171;
+  --action-rename: #60a5fa;
+  --action-lock: #fbbf24;
+  --action-copy: #c084fc;
+  --action-merge: #2dd4bf;
+  --group-color-grey: #bdc1c6;
+  --group-color-blue: #8ab4f8;
+  --group-color-red: #f28b82;
+  --group-color-yellow: #fdd663;
+  --group-color-green: #81c995;
+  --group-color-pink: #ff8bcb;
+  --group-color-purple: #c58af9;
+  --group-color-cyan: #78d9ec;
+  --group-color-orange: #fcad70;
 }
 
 body {

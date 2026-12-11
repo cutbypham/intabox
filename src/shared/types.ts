@@ -30,6 +30,7 @@ export type StartupLaunchSetting = 'displayIntabox' | 'none';
 export type RestoreRemovalSetting = 'default' | 'keep';
 export type DuplicatesSetting = 'allow' | 'reject';
 export type CollapseLongGroupsSetting = 'collapse' | 'expand';
+export type ThemeSetting = 'system' | 'light' | 'dark';
 
 export interface Settings {
   restoreWindow?: RestoreWindowSetting;
@@ -38,6 +39,7 @@ export interface Settings {
   restoreRemoval?: RestoreRemovalSetting;
   duplicates?: DuplicatesSetting;
   collapseLongGroups?: CollapseLongGroupsSetting;
+  theme?: ThemeSetting;
   pinned?: 'true' | 'false';
   excludedDomains?: string[];
   intaboxTabState?: {
@@ -57,6 +59,7 @@ export type RequiredSettingMap = {
   restoreRemoval: RestoreRemovalSetting;
   duplicates: DuplicatesSetting;
   collapseLongGroups: CollapseLongGroupsSetting;
+  theme: ThemeSetting;
   pinned: 'true' | 'false';
 };
 

@@ -19,6 +19,7 @@ import {
   measureTextWidth,
 } from '@/shared/dom.ts';
 import { callCore, onStateChange } from '@/shared/rpc.ts';
+import { initTheme } from '@/shared/theme.ts';
 import {
   type PreparedSearchQuery,
   getPreparedFuzzyMatchIndices,
@@ -2581,4 +2582,5 @@ class IntaboxPageApp {
   }
 }
 
+initTheme();
 void new IntaboxPageApp().start();

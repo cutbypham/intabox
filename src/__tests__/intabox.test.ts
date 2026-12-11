@@ -13,6 +13,7 @@ import {
   LONG_GROUP_COLLAPSE_THRESHOLD,
 } from '@/shared/constants.ts';
 import { DragController, type DragPayload } from '@/shared/dom.ts';
+import { applyTheme, isValidThemeSetting } from '@/shared/theme.ts';
 import { getFaviconUrl, isNewTabUrl, isRestrictedUrl, normalizeUrl } from '@/shared/url.ts';
 import { mockLocalStorage } from '../../test-utils/vitest.setup.ts';
 
@@ -339,6 +340,32 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
 
     storage.resetCache();
     expect(await coreApi.getSetting('collapseLongGroups')).toBe('expand');
+  });
+
+  test('theme setting defaults to system, persists light/dark, and updates document dataset', async () => {
+    expect(DEFAULT_SETTINGS.theme).toBe('system');
+    expect(await coreApi.getSetting('theme')).toBe('system');
+
+    await coreApi.setSetting('theme', 'light');
+    expect(await coreApi.getSetting('theme')).toBe('light');
+
+    storage.resetCache();
+    expect(await coreApi.getSetting('theme')).toBe('light');
+
+    applyTheme('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(localStorage.getItem('intabox_theme')).toBe('light');
+
+    applyTheme('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    applyTheme('system');
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
+    expect(isValidThemeSetting('light')).toBe(true);
+    expect(isValidThemeSetting('dark')).toBe(true);
+    expect(isValidThemeSetting('system')).toBe(true);
+    expect(isValidThemeSetting('sepia')).toBe(false);
   });
 
   test('undo restores deleted single tab, deleted last-tab group, and deleted selected tabs in LIFO order', async () => {

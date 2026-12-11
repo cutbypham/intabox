@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: RequiredSettingMap = {
   restoreRemoval: 'default',
   duplicates: 'allow',
   collapseLongGroups: 'collapse',
+  theme: 'system',
   pinned: 'true',
 };
 
