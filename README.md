@@ -14,6 +14,7 @@ A minimal tab inbox for Chrome. Because you are definitely going to read those 1
 - **Organize without thinking** — Drag links or whole groups (including named group titles) to reorder, merge into another group, or drop at the top to create a new group. Double-click any group name or unnamed group count to rename it.
 - **Select things fast** — Checkboxes, `Shift+Click` ranges, or drag a box across the background to bulk-restore, group, copy, or delete.
 - **Undo accidental deletes** — Press `Ctrl+Z` (`Cmd+Z` on Mac) or click **Undo** in the top toast notification to restore deleted tabs or groups (kept for the browser session, up to 20 actions).
+- **Import & export with group names** — Exported lists keep group names using `# Group Name` headers and remain fully compatible with plain URL lists.
 - **Light & dark themes** — Follows your system theme. No settings to argue about.
 - **Local-only** — Everything stays in `chrome.storage.local`. Zero tracking, zero accounts, zero cloud sync to lose your tabs on.
 
@@ -32,8 +33,6 @@ Install directly from the [Chrome Web Store](https://chromewebstore.google.com/d
 
 ### Build from source
 
-**Chrome:**
-
 ```bash
 pnpm install
 pnpm run build
@@ -43,27 +42,15 @@ pnpm run build
 2. Turn on **Developer mode**
 3. Click **Load unpacked** and select `build/`
 
-**Firefox:**
-
-```bash
-pnpm install
-pnpm run build:firefox
-```
-
-1. Open `about:debugging#/runtime/this-firefox`
-2. Click **Load Temporary Add-on…**
-3. Select `build-firefox/manifest.json`
-
 ## Dev
 
 ```bash
 pnpm test -- --run
 pnpm run lint
 pnpm run pack
-pnpm run pack:firefox
 ```
 
-`pnpm run pack` builds and packages `dist/intabox-<version>.zip` for the Chrome Web Store, and `pnpm run pack:firefox` packages `dist/intabox-<version>-firefox.zip` for Firefox Add-ons (AMO).
+`pnpm run pack` builds and packages `dist/intabox-<version>.zip` ready for the Chrome Web Store.
 
 
 ```markdown

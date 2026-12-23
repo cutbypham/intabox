@@ -35,14 +35,7 @@ import type {
   TabMeta,
   TabSelectionGroup,
 } from '@/shared/types.ts';
-import {
-  getFaviconUrl,
-  isFirefoxExtension,
-  normalizeUrl,
-  sanitizeTitle,
-  toRestorableUrl,
-  trimWhitespace,
-} from '@/shared/url.ts';
+import { getFaviconUrl, normalizeUrl, sanitizeTitle, toRestorableUrl, trimWhitespace } from '@/shared/url.ts';
 
 const dragController = new DragController();
 let cachedUsePlaceholder = false;
@@ -665,7 +658,7 @@ class TabItemView {
     img.style.width = '16px';
     img.style.height = '16px';
     img.alt = '';
-    const faviconSrc = getFaviconUrl(normalized, 32, tabMeta.favIconUrl);
+    const faviconSrc = getFaviconUrl(normalized);
     img.src = faviconSrc;
     if (faviconSrc !== 'images/globe.png') {
       img.onerror = () => {
@@ -1424,9 +1417,7 @@ class IntaboxPageApp {
       .getCurrent()
       .then(tab => {
         if (tab?.id !== undefined) {
-          if (!isFirefoxExtension()) {
-            void chrome.tabs.update(tab.id, { autoDiscardable: false });
-          }
+          void chrome.tabs.update(tab.id, { autoDiscardable: false });
           return callCore('deduplicateIntaboxTab', tab.id);
         }
         return false;

@@ -14,14 +14,7 @@ import {
 } from '@/shared/constants.ts';
 import { DragController, type DragPayload } from '@/shared/dom.ts';
 import { applyTheme, isValidThemeSetting } from '@/shared/theme.ts';
-import {
-  getFaviconUrl,
-  isFirefoxExtension,
-  isNewTabUrl,
-  isRestrictedUrl,
-  normalizeUrl,
-  sanitizeFaviconUrl,
-} from '@/shared/url.ts';
+import { getFaviconUrl, isNewTabUrl, isRestrictedUrl, normalizeUrl } from '@/shared/url.ts';
 import { mockLocalStorage } from '../../test-utils/vitest.setup.ts';
 
 describe('Intabox MV3 Speed-Optimized Core', () => {
@@ -710,61 +703,6 @@ describe('Intabox MV3 Speed-Optimized Core', () => {
 
     handle.remove();
     dropEl.remove();
-  });
-
-  test('detects Firefox extension URLs and uses stored favIconUrl instead of Chrome _favicon', async () => {
-    const getURLMock = chrome.runtime.getURL as unknown as ReturnType<typeof vi.fn>;
-    const originalImpl = getURLMock.getMockImplementation();
-
-    try {
-      expect(sanitizeFaviconUrl('https://example.com/icon.png')).toBe('https://example.com/icon.png');
-      expect(sanitizeFaviconUrl('data:image/png;base64,abc')).toBe('data:image/png;base64,abc');
-      expect(sanitizeFaviconUrl('javascript:alert(1)')).toBeUndefined();
-      expect(sanitizeFaviconUrl('data:text/html,<script>alert(1)</script>')).toBeUndefined();
-
-      getURLMock.mockImplementation((path: string) => `chrome-extension://test-extension-id/${path.replace(/^\//, '')}`);
-      expect(isFirefoxExtension()).toBe(false);
-      expect(getFaviconUrl('https://example.com', 32, 'https://example.com/icon.png')).toContain('/_favicon/');
-
-      getURLMock.mockImplementation((path: string) => `moz-extension://test-extension-id/${path.replace(/^\//, '')}`);
-      expect(isFirefoxExtension()).toBe(true);
-      expect(getFaviconUrl('https://example.com')).toBe('images/globe.png');
-      expect(getFaviconUrl('https://example.com', 32, 'data:image/png;base64,abc')).toBe('data:image/png;base64,abc');
-      expect(getFaviconUrl('https://example.com', 32, 'https://example.com/icon.png')).toBe(
-        'https://example.com/icon.png',
-      );
-      expect(getFaviconUrl('https://example.com', 32, 'javascript:alert(1)')).toBe('images/globe.png');
-
-      const tabsQueryMock = chrome.tabs.query as unknown as ReturnType<typeof vi.fn>;
-      tabsQueryMock.mockResolvedValue([
-        {
-          id: 901,
-          windowId: 1,
-          index: 0,
-          active: true,
-          url: 'https://firefox.example.com',
-          title: 'Firefox Tab',
-          favIconUrl: 'data:image/png;base64,ff-icon',
-          pinned: false,
-          highlighted: true,
-          incognito: false,
-          selected: true,
-          discarded: false,
-          autoDiscardable: true,
-          groupId: -1,
-        },
-      ]);
-
-      await coreApi.sendCurrentTab(undefined, 1);
-      const state = await coreApi.getState();
-      expect(state.tabGroups[0].tabsMeta[0].favIconUrl).toBe('data:image/png;base64,ff-icon');
-    } finally {
-      if (originalImpl) {
-        getURLMock.mockImplementation(originalImpl);
-      } else {
-        getURLMock.mockImplementation((path: string) => `chrome-extension://test-extension-id/${path.replace(/^\//, '')}`);
-      }
-    }
   });
 
   test('importUrls preserves group names from # headers', async () => {

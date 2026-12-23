@@ -9,9 +9,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "build:watch": "vite build --watch --mode development",
-    "build:firefox": "tsc --noEmit && vite build --mode firefox",
     "pack": "node scripts/pack.mjs",
-    "pack:firefox": "node scripts/pack.mjs firefox",
     "test": "vitest",
     "lint": "eslint src vite.config.ts",
     "lint:fix": "eslint src vite.config.ts --fix",
