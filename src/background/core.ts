@@ -19,10 +19,12 @@ import {
   createId,
   extractHost,
   isExtensionOwnUrl,
+  isFirefoxExtension,
   isNewTabUrl,
   isIntaboxPageUrl,
   isRestrictedUrl,
   normalizeUrl,
+  sanitizeFaviconUrl,
   sanitizeTitle,
   toRestorableUrl,
 } from '@/shared/url.ts';
@@ -282,10 +284,12 @@ async function buildTabGroupsFromBrowserTabs(
       createdGroups.push(group);
     }
 
+    const favIconUrl = isFirefoxExtension() ? sanitizeFaviconUrl(tab.favIconUrl) : undefined;
     group.tabsMeta.push({
       id: createId(),
       url: normalized,
       title: sanitizeTitle(tab.title),
+      ...(favIconUrl ? { favIconUrl } : {}),
       ...(tab.pinned ? { pinned: true } : {}),
     });
   }
@@ -616,10 +620,12 @@ export const coreApi: CoreApi = {
     if (!activeTab || isIntaboxPageUrl(activeTab.url) || activeTab.id === undefined) return;
 
     const rawUrl = activeTab.url || activeTab.pendingUrl || '';
+    const favIconUrl = isFirefoxExtension() ? sanitizeFaviconUrl(activeTab.favIconUrl) : undefined;
     const tabMeta: TabMeta = {
       id: createId(),
       url: normalizeUrl(rawUrl),
       title: sanitizeTitle(activeTab.title),
+      ...(favIconUrl ? { favIconUrl } : {}),
       ...(activeTab.pinned ? { pinned: true } : {}),
       ...(activeTab.incognito ? { incognito: true } : {}),
     };
@@ -1313,6 +1319,19 @@ export const coreApi: CoreApi = {
         if (currentGroup.tabsMeta.length > 0) {
           parsedGroups.push(currentGroup);
           currentGroup = makeGroup();
+        }
+        continue;
+      }
+
+      const headerMatch = /^#\s+(.+)$/.exec(line);
+      if (headerMatch) {
+        if (currentGroup.tabsMeta.length > 0) {
+          parsedGroups.push(currentGroup);
+          currentGroup = makeGroup();
+        }
+        const label = sanitizeTitle(headerMatch[1].trim());
+        if (label) {
+          currentGroup.label = label;
         }
         continue;
       }

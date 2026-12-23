@@ -4,6 +4,7 @@ export interface TabMeta {
   id: string;
   url: string;
   title: string;
+  favIconUrl?: string;
   pinned?: boolean;
   incognito?: boolean;
 }

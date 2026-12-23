@@ -32,6 +32,8 @@ Install directly from the [Chrome Web Store](https://chromewebstore.google.com/d
 
 ### Build from source
 
+**Chrome:**
+
 ```bash
 pnpm install
 pnpm run build
@@ -41,15 +43,27 @@ pnpm run build
 2. Turn on **Developer mode**
 3. Click **Load unpacked** and select `build/`
 
+**Firefox:**
+
+```bash
+pnpm install
+pnpm run build:firefox
+```
+
+1. Open `about:debugging#/runtime/this-firefox`
+2. Click **Load Temporary Add-on…**
+3. Select `build-firefox/manifest.json`
+
 ## Dev
 
 ```bash
 pnpm test -- --run
 pnpm run lint
 pnpm run pack
+pnpm run pack:firefox
 ```
 
-`pnpm run pack` builds and packages `dist/intabox-<version>.zip` ready for the Chrome Web Store.
+`pnpm run pack` builds and packages `dist/intabox-<version>.zip` for the Chrome Web Store, and `pnpm run pack:firefox` packages `dist/intabox-<version>-firefox.zip` for Firefox Add-ons (AMO).
 
 
 ```markdown

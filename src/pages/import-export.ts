@@ -58,15 +58,17 @@ async function initImportExport(): Promise<void> {
   exportTextarea.style.width = '800px';
   exportTextarea.style.height = '500px';
   exportTextarea.value = state.tabGroups
-    .map(group =>
-      group.tabsMeta
+    .map(group => {
+      const header = group.label?.trim() ? `# ${sanitizeTitle(group.label.trim())}\n` : '';
+      const lines = group.tabsMeta
         .map(tab => {
           const base = tab.url;
           const host = extractHost(normalizeUrl(tab.url));
           return host !== tab.title ? `${base} | ${sanitizeTitle(tab.title)}\n` : `${base}\n`;
         })
-        .join(''),
-    )
+        .join('');
+      return `${header}${lines}`;
+    })
     .join('\n');
 
   exportPanel.append(exportNote, exportTextarea);

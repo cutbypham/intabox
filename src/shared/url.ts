@@ -54,6 +54,10 @@ export function isExtensionOwnUrl(url: string | undefined): boolean {
   return url.startsWith(getExtensionBaseUrl());
 }
 
+export function isFirefoxExtension(): boolean {
+  return getExtensionBaseUrl().startsWith('moz-extension:');
+}
+
 export function isNewTabUrl(url: string | undefined): boolean {
   if (!url) return true;
   return NEW_TAB_URL_PREFIXES.some(prefix => url.startsWith(prefix));
@@ -125,18 +129,44 @@ export function extractRootDomain(rawUrl: string | undefined): string {
   return host.startsWith('www.') ? host.slice(4) : host;
 }
 
-export function getFaviconUrl(pageUrl: string, size = 32): string {
+export function sanitizeFaviconUrl(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.toLowerCase().startsWith('data:image/')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function getFaviconUrl(pageUrl: string, size = 32, favIconUrl?: string): string {
   if (!pageUrl) return 'images/globe.png';
   try {
     const parsed = new URL(pageUrl);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return 'images/globe.png';
     }
-    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
+    if (
+      typeof chrome !== 'undefined' &&
+      chrome.runtime?.getURL &&
+      getExtensionBaseUrl().startsWith('chrome-extension:')
+    ) {
       const url = new URL(chrome.runtime.getURL('/_favicon/'));
       url.searchParams.set('pageUrl', pageUrl);
       url.searchParams.set('size', String(size));
       return url.toString();
+    }
+    const safeFavicon = sanitizeFaviconUrl(favIconUrl);
+    if (safeFavicon) {
+      return safeFavicon;
     }
   } catch {
     return 'images/globe.png';

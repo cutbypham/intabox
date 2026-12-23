@@ -10,8 +10,10 @@ const srcDir = resolve(rootDir, 'src');
 const publicDir = resolve(rootDir, 'public');
 const buildDir = resolve(rootDir, 'build');
 
-function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
+function intaboxExtensionPlugin(isDev: boolean, isFirefox: boolean, buildId: string): PluginOption {
   const mode = isDev ? 'development' : 'production';
+  const targetOutDir = isFirefox ? resolve(rootDir, 'build-firefox') : buildDir;
+  const targetBrowser = isFirefox ? 'firefox128' : 'chrome120';
   const buildDefine = { __INTABOX_BUILD_ID__: JSON.stringify(buildId) };
 
   return {
@@ -23,7 +25,7 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
       };
 
       const commonWorkerBuild = {
-        target: 'chrome120',
+        target: targetBrowser,
         minify: !isDev,
         sourcemap: isDev,
         modulePreload: false as const,
@@ -31,7 +33,7 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
         reportCompressedSize: !isDev,
       };
 
-      // 1. Self-contained MV3 Service Worker (ES module, zero DOM/window preload)
+      // 1. Self-contained MV3 background script / service worker (ES module, zero DOM/window preload)
       await build({
         configFile: false,
         mode,
@@ -40,7 +42,7 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
         resolve: { alias: { '@': srcDir } },
         build: {
           ...commonWorkerBuild,
-          outDir: buildDir,
+          outDir: targetOutDir,
           lib: {
             entry: resolve(srcDir, 'background', 'index.ts'),
             formats: ['es'],
@@ -57,7 +59,7 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
         resolve: { alias: { '@': srcDir } },
         build: {
           ...commonWorkerBuild,
-          outDir: buildDir,
+          outDir: targetOutDir,
           lib: {
             entry: resolve(srcDir, 'contentscript', 'index.ts'),
             name: 'IntaboxContentScript',
@@ -67,10 +69,9 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
         },
       });
 
-      // 3. Modern Chrome MV3 manifest.json
-      const manifest = {
+      // 3. MV3 manifest.json (Chrome or Firefox target)
+      const baseManifest = {
         manifest_version: 3,
-        minimum_chrome_version: '120',
         name: 'Intabox',
         description: pkg.description,
         version: pkg.version,
@@ -101,30 +102,68 @@ function intaboxExtensionPlugin(isDev: boolean, buildId: string): PluginOption {
           64: 'images/intabox-icon64.png',
           128: 'images/intabox-icon128.png',
         },
-        permissions: ['favicon', 'unlimitedStorage', 'storage', 'activeTab', 'scripting', 'tabs', 'tabGroups', 'contextMenus'],
         action: {
           default_icon: {
             19: 'images/intabox-icon19.png',
             38: 'images/intabox-icon38.png',
           },
         },
-        background: {
-          service_worker: 'background.js',
-          type: 'module',
-        },
-        content_security_policy: {
-          extension_pages: "script-src 'self'; object-src 'self'; img-src 'self' data: chrome-extension:;",
-        },
       };
 
-      mkdirSync(buildDir, { recursive: true });
-      writeFileSync(resolve(buildDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+      const manifest = isFirefox
+        ? {
+            ...baseManifest,
+            browser_specific_settings: {
+              gecko: {
+                id: 'intabox@cutbypham.github.io',
+                strict_min_version: '142.0',
+                data_collection_permissions: {
+                  required: ['none'],
+                },
+              },
+            },
+            permissions: ['unlimitedStorage', 'storage', 'activeTab', 'scripting', 'tabs', 'tabGroups', 'contextMenus'],
+            background: {
+              scripts: ['background.js'],
+              type: 'module',
+            },
+            content_security_policy: {
+              extension_pages: "script-src 'self'; object-src 'self'; img-src 'self' data: moz-extension: https: http:;",
+            },
+          }
+        : {
+            ...baseManifest,
+            minimum_chrome_version: '120',
+            permissions: [
+              'favicon',
+              'unlimitedStorage',
+              'storage',
+              'activeTab',
+              'scripting',
+              'tabs',
+              'tabGroups',
+              'contextMenus',
+            ],
+            background: {
+              service_worker: 'background.js',
+              type: 'module',
+            },
+            content_security_policy: {
+              extension_pages: "script-src 'self'; object-src 'self'; img-src 'self' data: chrome-extension:;",
+            },
+          };
+
+      mkdirSync(targetOutDir, { recursive: true });
+      writeFileSync(resolve(targetOutDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
     },
   };
 }
 
 export default defineConfig(({ mode }) => {
-  const isDev = mode === 'development';
+  const isDev = mode === 'development' || mode === 'firefox-dev';
+  const isFirefox = mode === 'firefox' || mode === 'firefox-dev' || process.env.INTABOX_TARGET === 'firefox';
+  const targetOutDir = isFirefox ? resolve(rootDir, 'build-firefox') : buildDir;
+  const targetBrowser = isFirefox ? 'firefox128' : 'chrome120';
   const buildId = String(Date.now());
 
   return {
@@ -139,11 +178,11 @@ export default defineConfig(({ mode }) => {
         '@': srcDir,
       },
     },
-    plugins: [intaboxExtensionPlugin(isDev, buildId)],
+    plugins: [intaboxExtensionPlugin(isDev, isFirefox, buildId)],
     build: {
-      outDir: buildDir,
+      outDir: targetOutDir,
       emptyOutDir: true,
-      target: 'chrome120',
+      target: targetBrowser,
       minify: !isDev,
       cssMinify: !isDev,
       sourcemap: isDev,

@@ -1,6 +1,6 @@
 {
   "name": "intabox",
-  "version": "1.2.19",
+  "version": "1.2.22",
   "description": "A minimal tab inbox for Chrome. Because you are definitely going to read those 147 open tabs later.",
   "type": "module",
   "engines": {
@@ -9,7 +9,9 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "build:watch": "vite build --watch --mode development",
+    "build:firefox": "tsc --noEmit && vite build --mode firefox",
     "pack": "node scripts/pack.mjs",
+    "pack:firefox": "node scripts/pack.mjs firefox",
     "test": "vitest",
     "lint": "eslint src vite.config.ts",
     "lint:fix": "eslint src vite.config.ts --fix",
